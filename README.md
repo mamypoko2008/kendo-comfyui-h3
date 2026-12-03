@@ -10,9 +10,18 @@ One-click RunPod image for MiniMax H3 on RTX 5090 and RTX PRO 6000 Blackwell.
 | v2 (stable) | `Dockerfile.v2`, `web/v2.*`, `scripts/*_v2*`, [RELEASE_V2.md](RELEASE_V2.md) | Ref2VA Turbo studio |
 | v3 beta | `Dockerfile.v3-beta`, `web/v3-beta.*`, `mcp/`, [RELEASE_V3_BETA.md](RELEASE_V3_BETA.md) | v2 clone + in-Pod Claude MCP server on port 3001; student guide in [CLAUDE_CONNECT_TH.md](CLAUDE_CONNECT_TH.md) |
 | Kendo-Seedance 2.5+Qwen (v3.1) | `Dockerfile.studio`, `web/seedance25.*`, [STUDIO.md](STUDIO.md) | [RunPod template](https://console.runpod.io/hub/template/9k0w23cmt8): Seedance 2.0/2.5 through KIE; Qwen image generation paused in studio.2; ComfyUI and KIE share one MCP |
+| Magi-2 V.1 | `Dockerfile.magi2`, `runpod-magi2.json`, `web/magi2/` | MAGI-2 Preview NVFP4 with a 1080p Refiner and a Thai web page |
 
 Each line has its own GitHub Actions workflow triggered by its tag pattern
 (`v2.*`, `v3.*-beta.*`) and its own RunPod template JSON. Change one line at a time.
+
+### Magi-2 V.1 on RunPod
+
+The private template **Magi-2 V.1** (`4qoaezgc5r`) is in [RunPod Templates](https://console.runpod.io/user/templates). Image: `ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1`. The [container build](https://github.com/mamypoko2008/kendo-comfyui-h3/actions/runs/47138788902) verifies node registration in ComfyUI on CPU. The new template has not been used for GPU inference.
+
+Choose one RTX PRO 6000 Blackwell with 96 GB VRAM. Open port 3000 for the generation page or 8188 for ComfyUI. The page defaults to 3 Preview steps plus 5 Refiner steps, with video and audio at 1920 × 1088 for 10 seconds. The underlying model workflow is from [comfyui-magi2-native](https://github.com/Colnb83/comfyui-magi2-native#model-workflow).
+
+The first launch downloads about 148.6 GB of model files to `/workspace/magi2/models`. The template reserves a 250 GB volume for weights and clips. The default CPU text encoder needs about 64 GB of free RAM. On hosts with less RAM, select **GPU** under **ตั้งค่าเพิ่มเติม**. ComfyUI's editable workflow is available under **Magi-2 V.1 1080p.json**. Download errors are logged in `/workspace/magi2/download.log`.
 
 ## Included
 
