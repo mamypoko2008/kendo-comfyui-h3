@@ -1,4 +1,4 @@
-"""Serve Magi-2 V.1 and submit the pinned 1080p graph to local ComfyUI."""
+"""Serve Magi-2 V.1 and submit the pinned MAGI-2 graphs to ComfyUI."""
 
 import http.client
 from http.server import ThreadingHTTPServer
@@ -13,11 +13,16 @@ import page_server_base as base
 from magi2_manifest import ROOT, progress
 
 GRAPH = Path(os.environ.get("MAGI2_GRAPH", "/opt/magi2/ComfyUI/custom_nodes/comfyui-magi2-native/workflows/magi2_model_1080p_api.json"))
+PREVIEW_GRAPH = Path(os.environ.get("MAGI2_PREVIEW_GRAPH", str(GRAPH.with_name("magi2_model_api.json"))))
 OUTPUT = ROOT / "output" / "MAGI-2"
 FILE_NAME = re.compile(r"Magi-2_V1_[0-9a-f]{16}_\d+_?\.mp4")
+OUTPUT_PREFIX = re.compile(r"MAGI-2/(Magi-2_V1_[0-9a-f]{16})")
 JOB_ID = re.compile(r"[0-9a-f-]{36}")
 COMFY_PORT = base.COMFY_PORT
+MCP_PORT = int(os.environ.get("MAGI2_MCP_PORT", 3001))
 MIN_VRAM = 90 * 1024**3
+
+
 def comfy(path, payload=None, timeout=5):
     connection = http.client.HTTPConnection("127.0.0.1", COMFY_PORT, timeout=timeout)
     try:
@@ -58,27 +63,52 @@ def build_job(settings):
     encoder = settings.get("encoder", "cpu")
     if encoder not in ("cpu", "gpu (low RAM)"):
         raise ValueError("เลือกอุปกรณ์ Text Encoder ให้ถูกต้อง")
-    graph = json.loads(GRAPH.read_text(encoding="utf-8"))["prompt"]
+    resolution = settings.get("resolution", "1080p")
+    if resolution not in ("540p", "1080p"):
+        raise ValueError("เลือกความละเอียด 540p หรือ 1080p")
+    if settings.get("duration_seconds", 10) != 10:
+        raise ValueError("MAGI-2 Preview รองรับความยาว 10 วินาที")
+    source = GRAPH if resolution == "1080p" else PREVIEW_GRAPH
+    graph = json.loads(source.read_text(encoding="utf-8"))["prompt"]
     graph["2"]["inputs"].update(text=prompt.strip(), text_encoder_device=encoder)
     graph["3"]["inputs"]["text_encoder_device"] = encoder
     graph["6"]["inputs"]["steps"] = preview
-    graph["18"]["inputs"]["steps"] = refiner
     graph["8"]["inputs"]["noise_seed"] = seed
-    graph["16"]["inputs"]["seed"] = seed
+    if resolution == "1080p":
+        graph["18"]["inputs"]["steps"] = refiner
+        graph["16"]["inputs"]["seed"] = seed
     graph["14"]["inputs"]["filename_prefix"] = "MAGI-2/Magi-2_V1_" + uuid.uuid4().hex[:16]
     return graph, seed
 
 
-def video_list():
+def video_list(pattern="*.mp4"):
     return sorted(
         ({"name": path.name, "url": "/api/comfy/view?" + urlencode({
             "filename": path.name, "subfolder": "MAGI-2", "type": "output"
         }), "modified": stat.st_mtime, "bytes": stat.st_size}
-         for path in OUTPUT.glob("*.mp4")
+         for path in OUTPUT.glob(pattern)
          if FILE_NAME.fullmatch(path.name) and not path.is_symlink()
          and (stat := path.stat()).st_size > 0),
         key=lambda item: item["modified"], reverse=True,
     )[:24]
+
+
+def connection_url():
+    connection = http.client.HTTPConnection("127.0.0.1", MCP_PORT, timeout=2)
+    try:
+        code = (ROOT / "mcp-code").read_text(encoding="ascii").strip()
+        if not re.fullmatch(r"[0-9a-f]{48}", code):
+            return None
+        connection.request("GET", "/healthz")
+        if connection.getresponse().status != 200:
+            return None
+    except (OSError, http.client.HTTPException, UnicodeError):
+        return None
+    finally:
+        connection.close()
+    pod = os.environ.get("RUNPOD_POD_ID", "")
+    origin = f"https://{pod}-{MCP_PORT}.proxy.runpod.net" if pod else f"http://127.0.0.1:{MCP_PORT}"
+    return f"{origin}/mcp/{code}"
 
 
 def status():
@@ -113,7 +143,12 @@ def job_status(job):
                 if kind == "execution_error":
                     return {"state": "error", "message": str(message.get("exception_message", "ComfyUI error"))[:800]}
             return {"state": "error", "message": "ComfyUI ประมวลผลไม่สำเร็จ"}
-        return {"state": "done"}
+        source = entry.get("prompt")
+        graph = source[2] if isinstance(source, list) and len(source) > 2 and isinstance(source[2], dict) else {}
+        prefix = graph.get("14", {}).get("inputs", {}).get("filename_prefix", "")
+        match = OUTPUT_PREFIX.fullmatch(prefix) if isinstance(prefix, str) else None
+        videos = video_list(match[1] + "_*.mp4") if match else []
+        return {"state": "done", "video": videos[0] if videos else None}
     queue = comfy("/queue")
     for key, state in (("queue_running", "running"), ("queue_pending", "queued")):
         if any(item[1] == job for item in queue[key]):
@@ -151,6 +186,10 @@ class Handler(base.KendoPageHandler):
         try:
             if path == "/api/magi2/status":
                 return self.send_json(200, status())
+            if path == "/api/magi2/connection":
+                if self.headers.get("X-Magi2-Page") != "1" or self.headers.get("Sec-Fetch-Site") == "cross-site":
+                    return self.send_json(403, {"error": "เปิดลิงก์จากหน้า Magi-2 ของ Pod นี้"})
+                return self.send_json(200, {"mcp_url": connection_url()})
             if path == "/api/magi2/results":
                 return self.send_json(200, {"videos": video_list()})
             if path.startswith("/api/magi2/jobs/"):
@@ -180,7 +219,10 @@ class Handler(base.KendoPageHandler):
             if not status()["ready"]:
                 return self.send_json(503, {"error": "ระบบยังไม่พร้อมสร้างวิดีโอ"})
             result = comfy("/prompt", {"prompt": graph}, timeout=30)
-            return self.send_json(200, {"job_id": result["prompt_id"], "seed": seed})
+            return self.send_json(200, {
+                "job_id": result["prompt_id"], "seed": seed,
+                "resolution": settings.get("resolution", "1080p"), "duration_seconds": 10,
+            })
         except ValueError as error:
             return self.send_json(400, {"error": str(error)})
         except (OSError, http.client.HTTPException, KeyError):

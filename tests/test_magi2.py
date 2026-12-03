@@ -32,9 +32,20 @@ class MagiWorkflowTest(unittest.TestCase):
 
     def test_invalid_settings_are_rejected_before_receiving_a_job_id(self):
         for override in ({"prompt": " "}, {"preview_steps": 0}, {"refiner_steps": 21},
-                         {"seed": -1}, {"seed": True}, {"encoder": "other"}):
+                         {"seed": -1}, {"seed": True}, {"encoder": "other"},
+                         {"duration_seconds": 5}, {"resolution": "720p"}):
             with self.subTest(override=override), self.assertRaises(ValueError):
                 page.build_job({"prompt": "Ocean waves", **override})
+
+    @unittest.skipUnless(page.PREVIEW_GRAPH.exists(), "set MAGI2_PREVIEW_GRAPH to the publisher's API graph")
+    def test_540p_uses_preview_video_and_audio_without_refiner(self):
+        graph, seed = page.build_job({"prompt": "Rain", "seed": 4, "resolution": "540p", "preview_steps": 8})
+        self.assertEqual(seed, 4)
+        self.assertNotIn("15", graph)
+        self.assertEqual((graph["4"]["inputs"]["width"], graph["4"]["inputs"]["height"]), (896, 512))
+        self.assertEqual(graph["6"]["inputs"]["steps"], 8)
+        self.assertEqual(graph["11"]["inputs"]["samples"], ["9", 0])
+        self.assertEqual(graph["12"]["inputs"]["samples"], ["9", 0])
 
     def test_manifest_has_one_preview_and_one_refiner(self):
         diffusion = [name for name, _, _ in assets.FILES if name.startswith("diffusion_models/")]

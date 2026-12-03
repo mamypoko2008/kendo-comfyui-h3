@@ -1,0 +1,90 @@
+import { timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { pathToFileURL } from 'node:url';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { z } from 'zod';
+
+function sendJSON(res, status, value) {
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(value));
+}
+
+export function createMagiMcp({ code, pageBase, publicPage }) {
+  const endpoint = Buffer.from('/mcp/' + code);
+  async function page(route, settings) {
+    const response = await fetch(pageBase + '/api/magi2/' + route, {
+      signal: AbortSignal.timeout(35000),
+      ...(settings && {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Magi2-Page': '1' },
+        body: JSON.stringify(settings),
+      }),
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || 'Magi-2 is temporarily unavailable');
+    return body;
+  }
+
+  function register(mcp, name, description, inputSchema, handler) {
+    mcp.registerTool(name, { description, inputSchema }, async args => {
+      try {
+        const data = await handler(args);
+        return { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data };
+      } catch (error) {
+        return { content: [{ type: 'text', text: String(error.message || 'Magi-2 request failed') }], isError: true };
+      }
+    });
+  }
+
+  return createServer(async (req, res) => {
+    if (req.method === 'GET' && req.url === '/healthz') return sendJSON(res, 200, { ok: true });
+    const path = Buffer.from(req.url?.replace(/\/$/, '') || '');
+    if (path.length !== endpoint.length || !timingSafeEqual(path, endpoint)) {
+      return sendJSON(res, 404, { error: 'Not found' });
+    }
+    if (req.method !== 'POST') return sendJSON(res, 405, { error: 'Use Streamable HTTP POST' });
+
+    const mcp = new McpServer({ name: 'Magi-2 V.1', version: '1.1.0' });
+    register(mcp, 'magi2_status', 'Check model readiness, GPU and the generation queue.', {}, async () => ({
+      ...(await page('status')), duration_seconds: 10, resolutions: ['540p', '1080p'],
+    }));
+    register(mcp, 'magi2_generate', 'Queue one 10-second text-to-video clip with audio. Use 540p for a single pass or 1080p for Preview + Refiner. Poll magi2_job_status with the returned job_id. Do not retry automatically on timeouts.', {
+      prompt: z.string().trim().min(1).max(8000),
+      resolution: z.enum(['540p', '1080p']).default('1080p'),
+      preview_steps: z.number().int().min(1).max(100).default(3),
+      refiner_steps: z.number().int().min(1).max(20).default(5).describe('Used only for 1080p'),
+      seed: z.number().int().min(0).max(0xffffffff).optional(),
+      encoder: z.enum(['cpu', 'gpu (low RAM)']).default('cpu'),
+    }, args => page('generate', args));
+    register(mcp, 'magi2_job_status', 'Check a job and return its video link when the MP4 is ready.', {
+      job_id: z.uuid(),
+    }, async ({ job_id }) => {
+      const result = await page('jobs/' + job_id);
+      if (result.video?.url) result.video.url = publicPage + result.video.url;
+      return result;
+    });
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    res.on('close', () => mcp.close().catch(() => {}));
+    try {
+      await mcp.connect(transport);
+      await transport.handleRequest(req, res);
+    } catch {
+      if (!res.headersSent) sendJSON(res, 500, { error: 'Magi-2 MCP request failed' });
+    }
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const root = process.env.MAGI2_WORKSPACE || '/workspace/magi2';
+  const code = readFileSync(root + '/mcp-code', 'ascii').trim();
+  if (!/^[0-9a-f]{48}$/.test(code)) throw new Error('Magi-2 MCP code is invalid');
+  const port = Number(process.env.MAGI2_MCP_PORT || 3001);
+  const pageBase = 'http://127.0.0.1:' + (process.env.KENDO_PAGE_PORT || 3000);
+  const pod = process.env.RUNPOD_POD_ID;
+  const publicPage = pod ? `https://${pod}-3000.proxy.runpod.net` : pageBase;
+  createMagiMcp({ code, pageBase, publicPage }).listen(port, '0.0.0.0', () => {
+    console.log('Magi-2 MCP listening on port ' + port);
+  });
+}

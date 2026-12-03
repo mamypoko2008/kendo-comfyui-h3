@@ -16,7 +16,7 @@
   <main>
     <section class="intro">
       <h1>Magi-2 <span>V.1</span></h1>
-      <p>สร้างวิดีโอพร้อมเสียงจากข้อความด้วย MAGI-2 NVFP4 และ Refiner</p>
+      <p>สร้างวิดีโอพร้อมเสียงจากข้อความด้วย MAGI-2 NVFP4</p>
     </section>
     <div id="preparation" class="preparation" role="status">
       <div class="section-line"><span id="preparation-message">กำลังตรวจสอบไฟล์โมเดล</span><strong id="percent"></strong></div>
@@ -27,10 +27,15 @@
         <h2>สร้างวิดีโอ</h2>
         <label for="prompt">Prompt</label>
         <textarea id="prompt" required maxlength="8000" placeholder="บอกฉาก มุมกล้อง การเคลื่อนไหว และเสียงที่อยากได้"></textarea>
-        <div class="clip-spec"><span>1920 × 1088</span><span>10 วินาที</span><span>วิดีโอ + เสียง</span></div>
+        <label class="resolution-control" for="resolution">ความละเอียด</label>
+        <select id="resolution">
+          <option value="1080p" selected>1080p + Refiner · 1920 × 1088</option>
+          <option value="540p">540p · 896 × 512</option>
+        </select>
+        <div class="clip-spec"><span>10 วินาทีตามรุ่นโมเดล</span><span>วิดีโอ + เสียง</span></div>
         <div class="passes">
           <label>Preview steps <input id="preview-steps" type="number" min="1" max="100" value="3" required></label>
-          <label>Refiner steps <input id="refiner-steps" type="number" min="1" max="20" value="5" required></label>
+          <label id="refiner-control">Refiner steps <input id="refiner-steps" type="number" min="1" max="20" value="5" required></label>
         </div>
         <details>
           <summary>ตั้งค่าเพิ่มเติม</summary>
@@ -44,6 +49,15 @@
       </form>
       <section class="output">
         <div class="section-line"><h2>ผลลัพธ์</h2><span id="queue" class="queue">กำลังอ่านคิว</span></div>
+        <details class="connection">
+          <summary>เชื่อมต่อ Claude ด้วย MCP</summary>
+          <p>นำ URL ไปเพิ่มใน Claude → Settings → Connectors → Add custom connector</p>
+          <div class="connection-field">
+            <input id="mcp-url" aria-label="MCP URL" readonly placeholder="กำลังตรวจบริการ MCP">
+            <button id="copy-mcp" type="button" disabled>คัดลอก URL</button>
+          </div>
+          <p id="mcp-feedback" role="status">เก็บ URL ไว้เป็นส่วนตัว ผู้ที่มีลิงก์สามารถส่งงานเข้า Pod ได้</p>
+        </details>
         <div class="player">
           <div id="empty" class="empty">
             <div class="frame" aria-hidden="true"><span></span></div>

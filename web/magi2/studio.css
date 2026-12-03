@@ -41,6 +41,7 @@ input, textarea, select {
   color: var(--text); background: var(--bg); padding: .65rem .7rem; font: inherit; margin-top: .35rem;
 }
 textarea { min-height: 9rem; resize: vertical; }
+.resolution-control { display: block; margin-top: 1rem; }
 ::placeholder { color: #a2abbb; }
 .clip-spec { flex-wrap: wrap; margin-block: .9rem 1.1rem; color: var(--muted); font-size: .875rem; }
 .clip-spec span + span { border-left: 1px solid var(--line); padding-left: .8rem; }
@@ -55,6 +56,12 @@ button { color: inherit; font: inherit; cursor: pointer; }
 .feedback { margin-top: .65rem; min-height: 1.5rem; overflow-wrap: anywhere; }
 .feedback[data-error="true"], .preparation[data-error="true"] { color: var(--error); }
 .section-line { flex-wrap: wrap; }
+.connection { border: 1px solid var(--line); border-radius: .65rem; padding: .6rem .85rem; margin-block: .75rem; }
+.connection p { color: var(--muted); font-size: .875rem; margin: .5rem 0; overflow-wrap: anywhere; }
+.connection-field { display: flex; flex-wrap: wrap; gap: .5rem; }
+.connection-field input { flex: 1 1 15rem; min-width: 0; margin: 0; }
+.connection-field button { border: 1px solid var(--line); border-radius: .5rem; background: var(--panel); padding: .5rem .75rem; }
+.connection-field button:disabled { cursor: default; opacity: .55; }
 .player { display: grid; place-items: center; aspect-ratio: 1920 / 1088; margin-top: .7rem; overflow: hidden; background: #0a0c10; border: 1px solid var(--line); border-radius: .9rem; }
 .player video { display: block; width: 100%; height: 100%; }
 .empty { display: grid; justify-items: center; gap: .95rem; color: var(--muted); text-align: center; padding: 1rem; }

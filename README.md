@@ -17,9 +17,11 @@ Each line has its own GitHub Actions workflow triggered by its tag pattern
 
 ### Magi-2 V.1 on RunPod
 
-The private template **Magi-2 V.1** (`4qoaezgc5r`) is in [RunPod Templates](https://console.runpod.io/user/templates). Image: `ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1`. The [container build](https://github.com/mamypoko2008/kendo-comfyui-h3/actions/runs/47138788902) verifies node registration in ComfyUI on CPU. The new template has not been used for GPU inference.
+The private template **Magi-2 V.1** (`4qoaezgc5r`) is in [RunPod Templates](https://console.runpod.io/user/templates). Image: `ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1.1`. The [base container build](https://github.com/mamypoko2008/kendo-comfyui-h3/actions/runs/47138788902) verifies node registration in ComfyUI on CPU.
 
-Choose one RTX PRO 6000 Blackwell with 96 GB VRAM. Open port 3000 for the generation page or 8188 for ComfyUI. The page defaults to 3 Preview steps plus 5 Refiner steps, with video and audio at 1920 × 1088 for 10 seconds. The underlying model workflow is from [comfyui-magi2-native](https://github.com/Colnb83/comfyui-magi2-native#model-workflow).
+Choose one RTX PRO 6000 Blackwell with 96 GB VRAM. Open port 3000 for the generation page or 8188 for ComfyUI. The page offers 540p (896 × 512) and 1080p + Refiner (1920 × 1088). The default is 1080p with 3 Preview steps and 5 Refiner steps. Both presets generate 10-second clips with audio, following [comfyui-magi2-native](https://github.com/Colnb83/comfyui-magi2-native#model-workflow).
+
+Open **เชื่อมต่อ Claude ด้วย MCP** on the page and copy the private connector URL. The MCP service uses port 3001 and exposes `magi2_status`, `magi2_generate` and `magi2_job_status`. Its access code is saved on the Pod volume at `/workspace/magi2/mcp-code`.
 
 The first launch downloads about 148.6 GB of model files to `/workspace/magi2/models`. The template reserves a 250 GB volume for weights and clips. The default CPU text encoder needs about 64 GB of free RAM. On hosts with less RAM, select **GPU** under **ตั้งค่าเพิ่มเติม**. ComfyUI's editable workflow is available under **Magi-2 V.1 1080p.json**. Download errors are logged in `/workspace/magi2/download.log`.
 

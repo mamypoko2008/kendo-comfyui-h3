@@ -1,0 +1,5 @@
+FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1@sha256:a0b1f207067640fbe2e740767f3d8b5f5626461ae61aaff326cb4c43c28031f7
+COPY scripts/magi2_page.py scripts/magi2_entrypoint.sh /opt/magi2/
+COPY mcp/magi2.mjs /opt/kendo-mcp/magi2.mjs
+COPY web/magi2/ /opt/magi2/web/
+EXPOSE 3000 3001 8188

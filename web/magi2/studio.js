@@ -14,6 +14,21 @@ let ready = false;
 let submitting = false;
 let activeVideo = null;
 let resultSignature = "";
+const resolution = byId("resolution");
+const refiner = byId("refiner-steps");
+const connectionPanel = document.querySelector(".connection");
+const mcpUrl = byId("mcp-url");
+const copyMcp = byId("copy-mcp");
+
+function refreshResolution() {
+  const enabled = resolution.value === "1080p";
+  byId("refiner-control").hidden = !enabled;
+  refiner.disabled = !enabled;
+  generate.textContent = "สร้างวิดีโอ " + resolution.value;
+}
+
+resolution.addEventListener("change", refreshResolution);
+refreshResolution();
 
 async function api(path, options) {
   const response = await fetch(path, { cache: "no-store", signal: AbortSignal.timeout(40000), ...options });
@@ -90,6 +105,30 @@ async function refreshStatus() {
   }
 }
 
+async function refreshConnection() {
+  try {
+    const { mcp_url: url } = await api("/api/magi2/connection", { headers: { "X-Magi2-Page": "1" } });
+    mcpUrl.value = url || "";
+    mcpUrl.placeholder = url ? "" : "ลิงก์จะแสดงเมื่อ MCP พร้อม";
+    copyMcp.disabled = !url;
+  } catch {
+    mcpUrl.placeholder = "กำลังเชื่อมต่อ MCP";
+  }
+}
+
+connectionPanel.addEventListener("toggle", () => {
+  if (connectionPanel.open) void refreshConnection();
+});
+copyMcp.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(mcpUrl.value);
+    byId("mcp-feedback").textContent = "คัดลอก URL แล้ว นำไปวางใน Claude Connectors";
+  } catch {
+    mcpUrl.select();
+    byId("mcp-feedback").textContent = "เลือก URL ให้แล้ว กด Ctrl+C เพื่อคัดลอก";
+  }
+});
+
 async function refreshJob() {
   if (!job) return;
   const monitored = job;
@@ -97,7 +136,8 @@ async function refreshJob() {
   if (job !== monitored) return;
   switch (result.state) {
     case "done":
-      await refreshResults(true);
+      if (result.video) showVideo(result.video);
+      await refreshResults(!result.video);
       message("สร้างวิดีโอเสร็จแล้ว");
       break;
     case "error":
@@ -116,6 +156,7 @@ async function refreshJob() {
 async function refresh() {
   try {
     await refreshStatus();
+    if (connectionPanel.open && !mcpUrl.value) await refreshConnection();
     await refreshJob();
     await refreshResults();
   } catch {
@@ -141,8 +182,9 @@ form.addEventListener("submit", async event => {
       headers: { "Content-Type": "application/json", "X-Magi2-Page": "1" },
       body: JSON.stringify({
         prompt: byId("prompt").value,
+        resolution: resolution.value,
         preview_steps: Number(byId("preview-steps").value),
-        refiner_steps: Number(byId("refiner-steps").value),
+        refiner_steps: refiner.disabled ? undefined : Number(refiner.value),
         seed: seed === "" ? null : Number(seed),
         encoder: byId("encoder").value,
       }),

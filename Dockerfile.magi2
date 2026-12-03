@@ -37,6 +37,7 @@ RUN set -eu; \
 
 COPY scripts/page_server.py /opt/magi2/page_server_base.py
 COPY scripts/magi2_manifest.py scripts/magi2_download.py scripts/magi2_page.py scripts/magi2_entrypoint.sh /opt/magi2/
+COPY mcp/magi2.mjs /opt/kendo-mcp/magi2.mjs
 COPY web/magi2/ /opt/magi2/web/
-EXPOSE 3000 8188
+EXPOSE 3000 3001 8188
 ENTRYPOINT ["/bin/bash", "/opt/magi2/magi2_entrypoint.sh"]

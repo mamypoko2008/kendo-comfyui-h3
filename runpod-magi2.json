@@ -1,10 +1,10 @@
 {
   "name": "Magi-2 V.1",
-  "image": "ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1",
+  "image": "ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1.1",
   "category": "NVIDIA",
   "disk": 50,
   "mounts": {"persistent": {"size": 250, "path": "/workspace"}},
-  "ports": ["3000/http", "8188/http"],
+  "ports": ["3000/http", "3001/http", "8188/http"],
   "startSsh": false,
   "startJupyter": false,
   "serverless": false,
