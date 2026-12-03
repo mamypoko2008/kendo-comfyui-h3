@@ -22,6 +22,7 @@ RUN set -eux; \
 
 RUN set -eu; \
     cd /opt/magi2/ComfyUI; \
+    mkdir -p /tmp/magi2-smoke-models /tmp/magi2-smoke-user; \
     /opt/magi2/venv/bin/python main.py --cpu --disable-auto-launch \
       --listen 127.0.0.1 --port 48188 --models-directory /tmp/magi2-smoke-models \
       --user-directory /tmp/magi2-smoke-user > /tmp/magi2-smoke.log 2>&1 & \
