@@ -17,9 +17,11 @@ Each line has its own GitHub Actions workflow triggered by its tag pattern
 
 ### Magi-2 V.1 on RunPod
 
-The private template **Magi-2 V.1** (`4qoaezgc5r`) is in [RunPod Templates](https://console.runpod.io/user/templates). Image: `ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1.1`. The [base container build](https://github.com/mamypoko2008/kendo-comfyui-h3/actions/runs/47138788902) verifies node registration in ComfyUI on CPU.
+The private template **Magi-2 V.1** (`4qoaezgc5r`) is in [RunPod Templates](https://console.runpod.io/user/templates). Image: `ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1.2`. The [base container build](https://github.com/mamypoko2008/kendo-comfyui-h3/actions/runs/47138788902) verifies node registration in ComfyUI on CPU.
 
 Choose one RTX PRO 6000 Blackwell with 96 GB VRAM. Open port 3000 for the generation page or 8188 for ComfyUI. The page offers 540p (896 × 512) and 1080p + Refiner (1920 × 1088). The default is 1080p with 3 Preview steps and 5 Refiner steps. Both presets generate 10-second clips with audio, following [comfyui-magi2-native](https://github.com/Colnb83/comfyui-magi2-native#model-workflow).
+
+Attach up to 10 stills for either preset. Each still has its own `<Figure N>` tag. Assign a subject, location, or opening-frame role to add the matching prompt instruction. Multiple stills are letterboxed individually at 512×512 for two to four references and 320×320 for five to ten, to limit extra GPU memory. The preview model consumes the image conditioning. The 1080p refiner receives the preview latent and the same text conditioning, and the output keeps the preview audio.
 
 Open **เชื่อมต่อ Claude ด้วย MCP** on the page and copy the private connector URL. The MCP service uses port 3001 and exposes `magi2_status`, `magi2_generate` and `magi2_job_status`. Its access code is saved on the Pod volume at `/workspace/magi2/mcp-code`.
 

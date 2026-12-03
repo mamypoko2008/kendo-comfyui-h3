@@ -42,6 +42,13 @@ input, textarea, select {
 }
 textarea { min-height: 9rem; resize: vertical; }
 .resolution-control { display: block; margin-top: 1rem; }
+.reference-control { margin-top: 1rem; }
+.reference-control p { color: var(--muted); font-size: .84rem; margin-top: .3rem; }
+.reference-list { display: grid; gap: .55rem; margin-block: .65rem; }
+.reference-card { display: grid; grid-template-columns: minmax(5rem, 35%) minmax(0, 1fr); gap: .65rem; align-items: center; padding: .45rem; border: 1px solid var(--line); border-radius: .5rem; }
+.reference-card img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--bg); border-radius: .3rem; }
+.reference-card strong, .reference-card select, .reference-button { font-size: .84rem; }
+.reference-button { border: 1px solid var(--line); border-radius: .5rem; background: var(--bg); padding: .3rem .55rem; margin-top: .35rem; }
 ::placeholder { color: #a2abbb; }
 .clip-spec { flex-wrap: wrap; margin-block: .9rem 1.1rem; color: var(--muted); font-size: .875rem; }
 .clip-spec span + span { border-left: 1px solid var(--line); padding-left: .8rem; }

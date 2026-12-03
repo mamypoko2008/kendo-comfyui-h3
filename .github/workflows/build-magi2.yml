@@ -20,10 +20,12 @@ jobs:
         working-directory: mcp
       - name: Validate workflow, page and startup scripts
         run: |
+          python -m pip install Pillow
           node --check web/magi2/studio.js
           node --test tests/magi2-mcp.test.mjs
           bash -n scripts/magi2_entrypoint.sh
-          python -m py_compile scripts/magi2_*.py
+          bash -n scripts/magi2_smoke.sh
+          python -m py_compile scripts/magi2_*.py scripts/kendo_magi2_reference_node.py
           curl -fsSL https://raw.githubusercontent.com/Colnb83/comfyui-magi2-native/dc3b74587ba03c28463e80ae0ef18a70d7445ba6/workflows/magi2_model_1080p_api.json -o /tmp/magi2-graph.json
           curl -fsSL https://raw.githubusercontent.com/Colnb83/comfyui-magi2-native/dc3b74587ba03c28463e80ae0ef18a70d7445ba6/workflows/magi2_model_api.json -o /tmp/magi2-preview.json
           MAGI2_GRAPH=/tmp/magi2-graph.json MAGI2_PREVIEW_GRAPH=/tmp/magi2-preview.json python -m unittest discover -s tests -p test_magi2.py -v
@@ -41,7 +43,7 @@ jobs:
           file: Dockerfile.magi2-update
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/kendo-comfyui-h3:magi-2-v1.1
+          tags: ghcr.io/${{ github.repository_owner }}/kendo-comfyui-h3:magi-2-v1.2
           labels: |
             org.opencontainers.image.title=Magi-2 V.1
             org.opencontainers.image.revision=${{ github.sha }}

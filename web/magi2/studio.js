@@ -19,6 +19,16 @@ const refiner = byId("refiner-steps");
 const connectionPanel = document.querySelector(".connection");
 const mcpUrl = byId("mcp-url");
 const copyMcp = byId("copy-mcp");
+const referenceInput = byId("reference-image");
+const referenceList = byId("reference-list");
+const copyReference = byId("copy-reference");
+const references = [];
+const referenceRoles = {
+  general: "ภาพอ้างอิงทั่วไป",
+  subject: "ใบหน้า / ตัวละคร",
+  location: "สถานที่ / ฉาก",
+  first_frame: "ภาพเริ่มคลิป",
+};
 
 function refreshResolution() {
   const enabled = resolution.value === "1080p";
@@ -41,6 +51,76 @@ function message(text, error = false) {
   feedback.textContent = text;
   feedback.dataset.error = error;
 }
+
+function referencePayload() {
+  return references.map(({ image, role }) => ({ image, role }));
+}
+
+function renderReferences() {
+  const cards = references.map((item, index) => {
+    const tag = `Figure ${index + 1}`;
+    const card = document.createElement("div");
+    card.className = "reference-card";
+    const thumbnail = document.createElement("img");
+    thumbnail.src = item.preview;
+    thumbnail.alt = tag;
+    const controls = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = tag;
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", "บทบาทของ " + tag);
+    select.disabled = submitting;
+    for (const [role, label] of Object.entries(referenceRoles)) {
+      select.add(new Option(label, role));
+    }
+    select.value = item.role;
+    select.addEventListener("change", () => {
+      if (select.value === "first_frame" && references.some(other => other !== item && other.role === "first_frame")) {
+        select.value = item.role;
+        message("เลือกภาพเริ่มคลิปได้ 1 รูป", true);
+        return;
+      }
+      item.role = select.value;
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "reference-button";
+    remove.textContent = "เอารูปออก";
+    remove.setAttribute("aria-label", "เอา " + tag + " ออก");
+    remove.disabled = submitting;
+    remove.addEventListener("click", () => {
+      URL.revokeObjectURL(item.preview);
+      references.splice(index, 1);
+      renderReferences();
+    });
+    controls.append(title, select, remove);
+    card.append(thumbnail, controls);
+    return card;
+  });
+  referenceList.replaceChildren(...cards);
+  referenceList.hidden = cards.length === 0;
+  copyReference.hidden = !references.length || references.some(item => !item.image);
+}
+
+referenceInput.addEventListener("change", () => {
+  const selected = Array.from(referenceInput.files);
+  referenceInput.value = "";
+  if (!selected.length) return;
+  if (references.length + selected.length > 10) return message("แนบภาพอ้างอิงได้สูงสุด 10 รูป", true);
+  if (selected.some(file => !file.size || file.size > 12 * 1024**2)) return message("เลือกรูปขนาดไม่เกิน 12 MB ต่อไฟล์", true);
+  for (const file of selected) references.push({ file, preview: URL.createObjectURL(file), role: "general", image: null });
+  renderReferences();
+  message("");
+});
+copyReference.addEventListener("click", async () => {
+  const value = JSON.stringify(referencePayload());
+  try {
+    await navigator.clipboard.writeText(value);
+    message("คัดลอกรายการภาพสำหรับ MCP แล้ว");
+  } catch {
+    message(value);
+  }
+});
 
 function setJob(id) {
   job = id;
@@ -174,9 +254,23 @@ form.addEventListener("submit", async event => {
   if (!ready || submitting || job) return;
   submitting = true;
   generate.disabled = true;
-  message("กำลังส่งงานเข้า ComfyUI");
+  referenceInput.disabled = true;
+  renderReferences();
   const seed = byId("seed").value;
+  let submittingJob = false;
   try {
+    for (const [index, item] of references.entries()) {
+      if (item.image) continue;
+      message(`กำลังอัปโหลดภาพอ้างอิง ${index + 1}/${references.length}`);
+      const image = await api("/api/magi2/reference", {
+        method: "POST",
+        headers: { "X-Magi2-Page": "1" },
+        body: item.file,
+      });
+      item.image = image.reference_image;
+    }
+    submittingJob = true;
+    message("กำลังส่งงานเข้า ComfyUI");
     const result = await api("/api/magi2/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Magi2-Page": "1" },
@@ -187,14 +281,17 @@ form.addEventListener("submit", async event => {
         refiner_steps: refiner.disabled ? undefined : Number(refiner.value),
         seed: seed === "" ? null : Number(seed),
         encoder: byId("encoder").value,
+        references: referencePayload(),
       }),
     });
     setJob(result.job_id);
     message("ส่งเข้าคิวแล้ว · Seed " + result.seed);
   } catch (error) {
-    message(error.message + " · ตรวจคิวก่อนกดส่งซ้ำ", true);
+    message(error.message + (submittingJob ? " · ตรวจคิวก่อนกดส่งซ้ำ" : ""), true);
   } finally {
     submitting = false;
+    referenceInput.disabled = false;
+    renderReferences();
     generate.disabled = !ready || Boolean(job);
   }
 });

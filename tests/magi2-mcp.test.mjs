@@ -45,13 +45,19 @@ test('Magi-2 MCP protects the connector and shares resolution settings and job r
     ]);
     const state = await client.callTool({ name: 'magi2_status', arguments: {} });
     assert.deepEqual(state.structuredContent.resolutions, ['540p', '1080p']);
+    assert.equal(state.structuredContent.max_reference_images, 10);
     assert.equal(state.structuredContent.duration_seconds, 10);
+    const references = [
+      { image: 'magi2-reference/' + 'a'.repeat(32) + '.png', role: 'subject' },
+      { image: 'magi2-reference/' + 'b'.repeat(32) + '.png', role: 'location' },
+    ];
     const generation = await client.callTool({
-      name: 'magi2_generate', arguments: { prompt: 'Wind over the coast', seed: 12, resolution: '540p' },
+      name: 'magi2_generate', arguments: { prompt: 'Wind over the coast', seed: 12, resolution: '540p', references },
     });
     assert.equal(generation.structuredContent.job_id, jobId);
     assert.equal(submitted.resolution, '540p');
     assert.equal(submitted.seed, 12);
+    assert.deepEqual(submitted.references, references);
     const job = await client.callTool({ name: 'magi2_job_status', arguments: { job_id: jobId } });
     assert.equal(job.structuredContent.video.url, publicPage + '/api/comfy/view?filename=test.mp4');
   } finally {

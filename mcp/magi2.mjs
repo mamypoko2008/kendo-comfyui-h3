@@ -46,17 +46,21 @@ export function createMagiMcp({ code, pageBase, publicPage }) {
     }
     if (req.method !== 'POST') return sendJSON(res, 405, { error: 'Use Streamable HTTP POST' });
 
-    const mcp = new McpServer({ name: 'Magi-2 V.1', version: '1.1.0' });
+    const mcp = new McpServer({ name: 'Magi-2 V.1', version: '1.2.0' });
     register(mcp, 'magi2_status', 'Check model readiness, GPU and the generation queue.', {}, async () => ({
-      ...(await page('status')), duration_seconds: 10, resolutions: ['540p', '1080p'],
+      ...(await page('status')), duration_seconds: 10, resolutions: ['540p', '1080p'], max_reference_images: 10,
     }));
-    register(mcp, 'magi2_generate', 'Queue one 10-second text-to-video clip with audio. Use 540p for a single pass or 1080p for Preview + Refiner. Poll magi2_job_status with the returned job_id. Do not retry automatically on timeouts.', {
+    register(mcp, 'magi2_generate', 'Queue one 10-second clip with audio. Optionally pass the reference list copied from the Magi-2 Page. Address photos as <Figure 1>, <Figure 2>, etc. Use 540p to preview or 1080p for Preview + Refiner. Poll magi2_job_status with the returned job_id. Do not retry automatically on timeouts.', {
       prompt: z.string().trim().min(1).max(8000),
       resolution: z.enum(['540p', '1080p']).default('1080p'),
       preview_steps: z.number().int().min(1).max(100).default(3),
       refiner_steps: z.number().int().min(1).max(20).default(5).describe('Used only for 1080p'),
       seed: z.number().int().min(0).max(0xffffffff).optional(),
       encoder: z.enum(['cpu', 'gpu (low RAM)']).default('cpu'),
+      references: z.array(z.object({
+        image: z.string().regex(/^magi2-reference\/[0-9a-f]{32}\.png$/),
+        role: z.enum(['general', 'subject', 'location', 'first_frame']).default('general'),
+      })).max(10).optional(),
     }, args => page('generate', args));
     register(mcp, 'magi2_job_status', 'Check a job and return its video link when the MP4 is ready.', {
       job_id: z.uuid(),

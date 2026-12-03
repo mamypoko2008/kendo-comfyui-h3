@@ -2,6 +2,7 @@
 
 import http.client
 from http.server import ThreadingHTTPServer
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -9,12 +10,25 @@ import re
 import uuid
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from PIL import Image, ImageOps
+
 import page_server_base as base
 from magi2_manifest import ROOT, progress
 
 GRAPH = Path(os.environ.get("MAGI2_GRAPH", "/opt/magi2/ComfyUI/custom_nodes/comfyui-magi2-native/workflows/magi2_model_1080p_api.json"))
 PREVIEW_GRAPH = Path(os.environ.get("MAGI2_PREVIEW_GRAPH", str(GRAPH.with_name("magi2_model_api.json"))))
 OUTPUT = ROOT / "output" / "MAGI-2"
+REFERENCES = ROOT / "input" / "magi2-reference"
+REFERENCE_NAME = re.compile(r"magi2-reference/[0-9a-f]{32}\.png")
+MAX_REFERENCE_BYTES = 12 * 1024**2
+MAX_REFERENCES = 10
+REFERENCE_FORMATS = ("PNG", "JPEG", "WEBP")
+REFERENCE_ROLES = {
+    "general": "Use {figure} as a visual reference.",
+    "subject": "Preserve the subject's facial identity, appearance and wardrobe from {figure} throughout the clip.",
+    "location": "Use {figure} for the location, preserving its recognizable layout, background and lighting.",
+    "first_frame": "The first frame refers to {figure}.",
+}
 FILE_NAME = re.compile(r"Magi-2_V1_[0-9a-f]{16}_\d+_?\.mp4")
 OUTPUT_PREFIX = re.compile(r"MAGI-2/(Magi-2_V1_[0-9a-f]{16})")
 JOB_ID = re.compile(r"[0-9a-f-]{36}")
@@ -48,6 +62,60 @@ def gpu_state():
     return gpu.get("name"), gpu.get("vram_total", 0)
 
 
+def save_reference(data):
+    try:
+        with Image.open(BytesIO(data), formats=REFERENCE_FORMATS) as source:
+            if source.width * source.height > 24_000_000 or getattr(source, "is_animated", False):
+                raise ValueError("เลือกรูปนิ่งขนาดไม่เกิน 24 ล้านพิกเซล")
+            image = ImageOps.exif_transpose(source).convert("RGB")
+            image.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
+    except (OSError, Image.DecompressionBombError) as error:
+        raise ValueError("เปิดรูปไม่ได้ กรุณาใช้ไฟล์ PNG, JPEG หรือ WebP") from error
+    name = uuid.uuid4().hex + ".png"
+    REFERENCES.mkdir(parents=True, exist_ok=True)
+    path = REFERENCES / name
+    try:
+        with path.open("xb") as output:
+            image.save(output, "PNG")
+    except OSError:
+        path.unlink(missing_ok=True)
+        raise
+    return f"magi2-reference/{name}"
+
+
+def reference_inputs(text, settings):
+    images = settings.get("references", [])
+    if not isinstance(images, list) or len(images) > MAX_REFERENCES:
+        raise ValueError("แนบภาพอ้างอิงได้สูงสุด 10 รูป")
+    roles, names = [], []
+    for item in images:
+        name = item.get("image") if isinstance(item, dict) else None
+        role = item.get("role", "general") if isinstance(item, dict) else None
+        if not isinstance(name, str) or not REFERENCE_NAME.fullmatch(name):
+            raise ValueError("เลือกภาพอ้างอิงที่อัปโหลดผ่านหน้า Magi-2")
+        if not isinstance(role, str) or role not in REFERENCE_ROLES:
+            raise ValueError("เลือกบทบาทของภาพอ้างอิงให้ถูกต้อง")
+        path = REFERENCES / name.split("/")[-1]
+        if not path.is_file() or path.is_symlink():
+            raise ValueError("ไม่พบภาพอ้างอิงใน Pod นี้ กรุณาอัปโหลดอีกครั้ง")
+        names.append(name)
+        roles.append(role)
+    if roles.count("first_frame") > 1:
+        raise ValueError("เลือกภาพเริ่มคลิปได้ 1 รูป")
+    if not names:
+        return text, names
+    hints = [REFERENCE_ROLES[role].format(figure=f"<Figure {index}>") for index, role in enumerate(roles, 1)]
+    try:
+        caption = json.loads(text)
+    except json.JSONDecodeError:
+        caption = None
+    if isinstance(caption, dict):
+        existing = caption.get("reference_layer", [])
+        caption["reference_layer"] = (existing if isinstance(existing, list) else [existing]) + hints
+        return json.dumps(caption, ensure_ascii=False), names
+    return text + "\nreference_layer:\n" + "\n".join(hints), names
+
+
 def build_job(settings):
     prompt = settings.get("prompt")
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 8000:
@@ -68,9 +136,18 @@ def build_job(settings):
         raise ValueError("เลือกความละเอียด 540p หรือ 1080p")
     if settings.get("duration_seconds", 10) != 10:
         raise ValueError("MAGI-2 Preview รองรับความยาว 10 วินาที")
+    text, references = reference_inputs(prompt.strip(), settings)
     source = GRAPH if resolution == "1080p" else PREVIEW_GRAPH
     graph = json.loads(source.read_text(encoding="utf-8"))["prompt"]
-    graph["2"]["inputs"].update(text=prompt.strip(), text_encoder_device=encoder)
+    graph["2"]["inputs"].update(text=text, text_encoder_device=encoder)
+    if references:
+        graph["2"]["class_type"] = "KendoMAGI2ReferenceEncode"
+        canvas = graph["4"]["inputs"]
+        graph["2"]["inputs"].update(vae=["10", 0], width=canvas["width"], height=canvas["height"])
+        for index, name in enumerate(references, 1):
+            node_id = str(100 + index)
+            graph[node_id] = {"class_type": "LoadImage", "inputs": {"image": name}}
+            graph["2"]["inputs"][f"image_{index}"] = [node_id, 0]
     graph["3"]["inputs"]["text_encoder_device"] = encoder
     graph["6"]["inputs"]["steps"] = preview
     graph["8"]["inputs"]["noise_seed"] = seed
@@ -120,10 +197,12 @@ def status():
     try:
         gpu, vram = gpu_state()
         nodes = comfy("/object_info/MAGI2RefinerLatent")
+        ref_nodes = comfy("/object_info/KendoMAGI2ReferenceEncode")
         queue = comfy("/queue")
         pod = os.environ.get("RUNPOD_POD_ID", "")
         info.update(
             gpu=gpu, vram=vram, comfy_ready=True, nodes_ready="MAGI2RefinerLatent" in nodes,
+            references_ready="KendoMAGI2ReferenceEncode" in ref_nodes,
             active=len(queue["queue_running"]), pending=len(queue["queue_pending"]),
             comfy_url=f"https://{pod}-8188.proxy.runpod.net/" if pod else "http://localhost:8188/",
         )
@@ -203,21 +282,30 @@ class Handler(base.KendoPageHandler):
         super().do_GET()
 
     def do_POST(self):
-        if urlsplit(self.path).path != "/api/magi2/generate":
+        route = urlsplit(self.path).path
+        if route not in ("/api/magi2/generate", "/api/magi2/reference"):
             return self.send_error(404)
         self.close_connection = True
         if self.headers.get("X-Magi2-Page") != "1" or self.headers.get("Sec-Fetch-Site") == "cross-site":
             return self.send_json(403, {"error": "ส่งงานจากหน้า Magi-2 ของ Pod นี้"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
+            if route == "/api/magi2/reference":
+                if not 0 < length <= MAX_REFERENCE_BYTES:
+                    return self.send_json(400, {"error": "เลือกรูปขนาดไม่เกิน 12 MB"})
+                image = save_reference(self.rfile.read(length))
+                return self.send_json(201, {"reference_image": image})
             if not 0 < length <= 65536:
                 return self.send_json(400, {"error": "ขนาดคำขอไม่ถูกต้อง"})
             settings = json.loads(self.rfile.read(length))
             if not isinstance(settings, dict):
                 raise ValueError("ข้อมูลไม่ถูกต้อง")
             graph, seed = build_job(settings)
-            if not status()["ready"]:
+            state = status()
+            if not state["ready"]:
                 return self.send_json(503, {"error": "ระบบยังไม่พร้อมสร้างวิดีโอ"})
+            if settings.get("references") and not state.get("references_ready"):
+                return self.send_json(503, {"error": "ComfyUI ยังโหลดโหนดภาพอ้างอิงไม่สำเร็จ"})
             result = comfy("/prompt", {"prompt": graph}, timeout=30)
             return self.send_json(200, {
                 "job_id": result["prompt_id"], "seed": seed,
@@ -226,6 +314,8 @@ class Handler(base.KendoPageHandler):
         except ValueError as error:
             return self.send_json(400, {"error": str(error)})
         except (OSError, http.client.HTTPException, KeyError):
+            if route == "/api/magi2/reference":
+                return self.send_json(503, {"error": "บันทึกภาพอ้างอิงไม่ได้ กรุณาตรวจพื้นที่ใน Pod"})
             return self.send_json(503, {"error": "ไม่ได้รับเลขงานจาก ComfyUI กรุณาตรวจคิวก่อนส่งซ้ำ"})
 
 

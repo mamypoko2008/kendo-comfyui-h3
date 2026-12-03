@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111318">
   <title>Magi-2 V.1 · Kendo Studio</title>
-  <link rel="stylesheet" href="/studio.css">
-  <script src="/studio.js" defer></script>
+  <link rel="stylesheet" href="/studio.css?v=1.2">
+  <script src="/studio.js?v=1.2" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -16,7 +16,7 @@
   <main>
     <section class="intro">
       <h1>Magi-2 <span>V.1</span></h1>
-      <p>สร้างวิดีโอพร้อมเสียงจากข้อความด้วย MAGI-2 NVFP4</p>
+      <p>สร้างวิดีโอพร้อมเสียงจากข้อความและภาพอ้างอิงด้วย MAGI-2 NVFP4</p>
     </section>
     <div id="preparation" class="preparation" role="status">
       <div class="section-line"><span id="preparation-message">กำลังตรวจสอบไฟล์โมเดล</span><strong id="percent"></strong></div>
@@ -27,6 +27,14 @@
         <h2>สร้างวิดีโอ</h2>
         <label for="prompt">Prompt</label>
         <textarea id="prompt" required maxlength="8000" placeholder="บอกฉาก มุมกล้อง การเคลื่อนไหว และเสียงที่อยากได้"></textarea>
+        <div class="reference-control">
+          <label for="reference-image">ภาพอ้างอิง (ไม่บังคับ)</label>
+          <input id="reference-image" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-describedby="reference-hint">
+          <p id="reference-hint">สูงสุด 10 รูป · PNG, JPEG, WebP · รูปละไม่เกิน 12 MB</p>
+          <p>เลือกบทบาทให้รูป หรือเรียกภาพใน Prompt ด้วย &lt;Figure 1&gt;, &lt;Figure 2&gt; ตามลำดับ</p>
+          <div id="reference-list" class="reference-list" hidden></div>
+          <button id="copy-reference" class="reference-button" type="button" hidden>คัดลอกรายการภาพสำหรับ MCP</button>
+        </div>
         <label class="resolution-control" for="resolution">ความละเอียด</label>
         <select id="resolution">
           <option value="1080p" selected>1080p + Refiner · 1920 × 1088</option>

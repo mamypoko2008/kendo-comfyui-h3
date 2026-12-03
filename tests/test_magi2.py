@@ -1,9 +1,15 @@
 """Regression checks for the RunPod page's binding to the publisher's graph."""
 
 import importlib
+from io import BytesIO
+import json
 import sys
+from tempfile import TemporaryDirectory
 from pathlib import Path
 import unittest
+from unittest.mock import patch
+
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -33,7 +39,8 @@ class MagiWorkflowTest(unittest.TestCase):
     def test_invalid_settings_are_rejected_before_receiving_a_job_id(self):
         for override in ({"prompt": " "}, {"preview_steps": 0}, {"refiner_steps": 21},
                          {"seed": -1}, {"seed": True}, {"encoder": "other"},
-                         {"duration_seconds": 5}, {"resolution": "720p"}):
+                         {"duration_seconds": 5}, {"resolution": "720p"},
+                         {"references": [{"image": "../a.png"}]}, {"references": [{}] * 11}):
             with self.subTest(override=override), self.assertRaises(ValueError):
                 page.build_job({"prompt": "Ocean waves", **override})
 
@@ -46,6 +53,38 @@ class MagiWorkflowTest(unittest.TestCase):
         self.assertEqual(graph["6"]["inputs"]["steps"], 8)
         self.assertEqual(graph["11"]["inputs"]["samples"], ["9", 0])
         self.assertEqual(graph["12"]["inputs"]["samples"], ["9", 0])
+
+    @unittest.skipUnless(page.GRAPH.exists() and page.PREVIEW_GRAPH.exists(), "set both upstream graph paths")
+    def test_references_feed_the_preview_in_order_and_refiner_uses_its_latent(self):
+        with TemporaryDirectory() as directory, patch.object(page, "REFERENCES", Path(directory)):
+            source = BytesIO()
+            Image.new("RGB", (40, 80), (12, 44, 90)).save(source, "PNG")
+            roles = ["subject", "location", "first_frame"] + ["general"] * 7
+            references = [{"image": page.save_reference(source.getvalue()), "role": role} for role in roles]
+            for resolution in ("540p", "1080p"):
+                graph, _ = page.build_job({"prompt": '{"scene":"Rain","reference_layer":["Keep the lighting."]}', "references": references, "resolution": resolution})
+                encoder = graph["2"]
+                self.assertEqual(encoder["class_type"], "KendoMAGI2ReferenceEncode")
+                instructions = json.loads(encoder["inputs"]["text"])["reference_layer"]
+                self.assertEqual(instructions[0], "Keep the lighting.")
+                self.assertIn("facial identity", instructions[1])
+                self.assertIn("location", instructions[2])
+                self.assertIn("first frame", instructions[3])
+                for index, item in enumerate(references, 1):
+                    node = encoder["inputs"][f"image_{index}"][0]
+                    self.assertEqual(graph[node]["inputs"]["image"], item["image"])
+                    self.assertIn(f"<Figure {index}>", instructions[index])
+                self.assertEqual(graph["5"]["inputs"]["positive"], ["2", 0])
+                if resolution == "1080p":
+                    self.assertEqual(graph["16"]["inputs"]["samples"], ["9", 0])
+                    self.assertEqual(graph["17"]["inputs"]["positive"], ["2", 0])
+                else:
+                    self.assertNotIn("16", graph)
+            references[0]["role"] = "first_frame"
+            with self.assertRaisesRegex(ValueError, "1 รูป"):
+                page.build_job({"prompt": "Rain", "references": references})
+            with self.assertRaisesRegex(ValueError, "PNG"):
+                page.save_reference(b"not an image")
 
     def test_manifest_has_one_preview_and_one_refiner(self):
         diffusion = [name for name, _, _ in assets.FILES if name.startswith("diffusion_models/")]
