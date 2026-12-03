@@ -1,0 +1,13 @@
+{
+  "name": "Magi-2 V.1",
+  "image": "ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1",
+  "category": "NVIDIA",
+  "disk": 50,
+  "mounts": {"persistent": {"size": 250, "path": "/workspace"}},
+  "ports": ["3000/http", "8188/http"],
+  "startSsh": false,
+  "startJupyter": false,
+  "serverless": false,
+  "public": false,
+  "readme": "## Magi-2 V.1\n\nMAGI-2 Preview NVFP4 + 1080p Refiner. Select a single RTX PRO 6000 Blackwell 96 GB. Open port 3000 for the Thai generation page or port 8188 for ComfyUI. The web page defaults to 3 preview + 5 refiner steps, 1920×1088, 10-second clips with audio. Checkpoint files download to /workspace/magi2/models on first launch. Use at least 200 GB of available persistent space. The CPU text encoder needs about 64 GB of free RAM. For less host RAM, select GPU under advanced settings. Files and logs are under /workspace/magi2.\n\nUpstream: [comfyui-magi2-native](https://github.com/Colnb83/comfyui-magi2-native)."
+}

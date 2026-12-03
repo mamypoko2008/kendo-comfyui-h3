@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111318">
+  <title>Magi-2 V.1 · Kendo Studio</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/studio.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">M</span><b>Kendo Studio</b></div>
+    <div class="top-actions"><span id="status" role="status">กำลังเชื่อมต่อ</span><a id="comfy-link" hidden target="_blank" rel="noopener noreferrer">ComfyUI</a></div>
+  </header>
+  <main>
+    <section class="intro">
+      <h1>Magi-2 <span>V.1</span></h1>
+      <p>สร้างวิดีโอพร้อมเสียงจากข้อความด้วย MAGI-2 NVFP4 และ Refiner</p>
+    </section>
+    <div id="preparation" class="preparation" role="status">
+      <div class="section-line"><span id="preparation-message">กำลังตรวจสอบไฟล์โมเดล</span><strong id="percent"></strong></div>
+      <progress id="progress" max="100" value="0" aria-label="ดาวน์โหลดโมเดล"></progress>
+    </div>
+    <div class="workspace">
+      <form id="form" class="panel">
+        <h2>สร้างวิดีโอ</h2>
+        <label for="prompt">Prompt</label>
+        <textarea id="prompt" required maxlength="8000" placeholder="บอกฉาก มุมกล้อง การเคลื่อนไหว และเสียงที่อยากได้"></textarea>
+        <div class="clip-spec"><span>1920 × 1088</span><span>10 วินาที</span><span>วิดีโอ + เสียง</span></div>
+        <div class="passes">
+          <label>Preview steps <input id="preview-steps" type="number" min="1" max="100" value="3" required></label>
+          <label>Refiner steps <input id="refiner-steps" type="number" min="1" max="20" value="5" required></label>
+        </div>
+        <details>
+          <summary>ตั้งค่าเพิ่มเติม</summary>
+          <div class="advanced">
+            <label>Seed <input id="seed" type="number" min="0" max="4294967295" placeholder="สุ่มอัตโนมัติ"></label>
+            <label>Text Encoder <select id="encoder"><option value="cpu">CPU · RAM ว่างประมาณ 64 GB</option><option value="gpu (low RAM)">GPU · สำหรับเครื่อง RAM น้อย</option></select></label>
+          </div>
+        </details>
+        <button id="generate" type="submit" disabled>สร้างวิดีโอ 1080p</button>
+        <p id="feedback" class="feedback" role="status"></p>
+      </form>
+      <section class="output">
+        <div class="section-line"><h2>ผลลัพธ์</h2><span id="queue" class="queue">กำลังอ่านคิว</span></div>
+        <div class="player">
+          <div id="empty" class="empty">
+            <div class="frame" aria-hidden="true"><span></span></div>
+            <p>วิดีโอของคุณจะแสดงที่นี่</p>
+          </div>
+          <video id="video" controls playsinline preload="metadata" hidden></video>
+        </div>
+        <div id="video-details" class="section-line video-details" hidden><span id="video-title"></span><a id="download" download>ดาวน์โหลด MP4</a></div>
+        <p id="gpu" class="gpu"></p>
+        <section id="recent" class="recent" hidden>
+          <h2>ไฟล์ล่าสุด</h2>
+          <div id="files" class="files"></div>
+        </section>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

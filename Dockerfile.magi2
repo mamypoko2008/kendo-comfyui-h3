@@ -1,0 +1,27 @@
+FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:v4.0.0-beta.4
+
+ARG COMFYUI_VERSION=v0.46.0
+ARG MAGI2_REVISION=dc3b74587ba03c28463e80ae0ef18a70d7445ba6
+ENV PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+    MAGI2_CKPT_ROOT=/workspace/magi2/models/magi2 \
+    KENDO_PAGE_ROOT=/opt/magi2/web \
+    PYTHONUNBUFFERED=1
+
+USER root
+RUN set -eux; \
+    git clone --depth 1 --branch "${COMFYUI_VERSION}" https://github.com/Comfy-Org/ComfyUI.git /opt/magi2/ComfyUI; \
+    pack=/opt/magi2/ComfyUI/custom_nodes/comfyui-magi2-native; \
+    git init "$pack"; \
+    git -C "$pack" fetch --depth 1 https://github.com/Colnb83/comfyui-magi2-native.git "${MAGI2_REVISION}"; \
+    git -C "$pack" checkout --detach FETCH_HEAD; \
+    test -f "$pack/vendor/magi2/inference/pipeline/entry.py"; \
+    python3.12 -m venv --system-site-packages /opt/magi2/venv; \
+    env -u PIP_CONSTRAINT /opt/magi2/venv/bin/python -m pip install --no-cache-dir \
+      -r /opt/magi2/ComfyUI/requirements.txt -r "$pack/requirements.txt"; \
+    /opt/magi2/venv/bin/python -c 'import torch, triton; from transformers import Qwen3_5ForConditionalGeneration; print(torch.__version__, torch.version.cuda, triton.__version__)'
+
+COPY scripts/page_server.py /opt/magi2/page_server_base.py
+COPY scripts/magi2_manifest.py scripts/magi2_download.py scripts/magi2_page.py scripts/magi2_entrypoint.sh /opt/magi2/
+COPY web/magi2/ /opt/magi2/web/
+EXPOSE 3000 8188
+ENTRYPOINT ["/bin/bash", "/opt/magi2/magi2_entrypoint.sh"]
