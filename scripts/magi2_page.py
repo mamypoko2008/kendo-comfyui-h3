@@ -123,7 +123,7 @@ def build_job(settings):
     seed = settings.get("seed")
     if seed is None:
         seed = uuid.uuid4().int & 0xffffffff
-    preview = settings.get("preview_steps", 3)
+    preview = settings.get("preview_steps", 100)
     refiner = settings.get("refiner_steps", 5)
     for value, lower, upper in ((seed, 0, 0xffffffff), (preview, 1, 100), (refiner, 1, 20)):
         if type(value) is not int or not lower <= value <= upper:

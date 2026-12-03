@@ -1,6 +1,6 @@
 {
   "name": "Magi-2 V.1",
-  "image": "ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1.2",
+  "image": "ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1.3",
   "category": "NVIDIA",
   "disk": 50,
   "mounts": {"persistent": {"size": 250, "path": "/workspace"}},

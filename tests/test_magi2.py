@@ -28,7 +28,7 @@ class MagiWorkflowTest(unittest.TestCase):
         self.assertEqual(graph["10"]["inputs"]["vae_name"], assets.VIDEO_VAE)
         self.assertEqual(graph["2"]["inputs"]["text"], "Ocean waves")
         self.assertEqual(graph["3"]["inputs"]["text_encoder_device"], "gpu (low RAM)")
-        self.assertEqual((graph["6"]["inputs"]["steps"], graph["18"]["inputs"]["steps"]), (3, 5))
+        self.assertEqual((graph["6"]["inputs"]["steps"], graph["18"]["inputs"]["steps"]), (100, 5))
         self.assertEqual((graph["16"]["inputs"]["width"], graph["16"]["inputs"]["height"]), (1920, 1088))
         self.assertEqual(graph["12"]["inputs"]["samples"], ["9", 0])
         self.assertEqual(graph["11"]["inputs"]["samples"], ["20", 0])
@@ -53,6 +53,8 @@ class MagiWorkflowTest(unittest.TestCase):
         self.assertEqual(graph["6"]["inputs"]["steps"], 8)
         self.assertEqual(graph["11"]["inputs"]["samples"], ["9", 0])
         self.assertEqual(graph["12"]["inputs"]["samples"], ["9", 0])
+        default, _ = page.build_job({"prompt": "Rain", "resolution": "540p"})
+        self.assertEqual(default["6"]["inputs"]["steps"], 100)
 
     @unittest.skipUnless(page.GRAPH.exists() and page.PREVIEW_GRAPH.exists(), "set both upstream graph paths")
     def test_references_feed_the_preview_in_order_and_refiner_uses_its_latent(self):

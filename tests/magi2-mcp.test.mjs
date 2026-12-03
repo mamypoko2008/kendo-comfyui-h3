@@ -47,15 +47,25 @@ test('Magi-2 MCP protects the connector and shares resolution settings and job r
     assert.deepEqual(state.structuredContent.resolutions, ['540p', '1080p']);
     assert.equal(state.structuredContent.max_reference_images, 10);
     assert.equal(state.structuredContent.duration_seconds, 10);
+    assert.equal(state.structuredContent.default_preview_steps, 100);
+    assert.equal(state.structuredContent.default_refiner_steps, 5);
+    const defaults = await client.callTool({
+      name: 'magi2_generate', arguments: { prompt: 'Wind over the coast' },
+    });
+    assert.equal(defaults.structuredContent.job_id, jobId);
+    assert.equal(submitted.resolution, '1080p');
+    assert.equal(submitted.preview_steps, 100);
+    assert.equal(submitted.refiner_steps, 5);
     const references = [
       { image: 'magi2-reference/' + 'a'.repeat(32) + '.png', role: 'subject' },
       { image: 'magi2-reference/' + 'b'.repeat(32) + '.png', role: 'location' },
     ];
     const generation = await client.callTool({
-      name: 'magi2_generate', arguments: { prompt: 'Wind over the coast', seed: 12, resolution: '540p', references },
+      name: 'magi2_generate', arguments: { prompt: 'Wind over the coast', seed: 12, resolution: '540p', preview_steps: 20, references },
     });
     assert.equal(generation.structuredContent.job_id, jobId);
     assert.equal(submitted.resolution, '540p');
+    assert.equal(submitted.preview_steps, 20);
     assert.equal(submitted.seed, 12);
     assert.deepEqual(submitted.references, references);
     const job = await client.callTool({ name: 'magi2_job_status', arguments: { job_id: jobId } });

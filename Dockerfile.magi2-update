@@ -1,9 +1,5 @@
-FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1.1@sha256:6f5fc4d96bd52a087932e05610434a7bbe6cb44505bf74e2f3a2c68345903aa8
-COPY scripts/magi2_page.py scripts/magi2_entrypoint.sh /opt/magi2/
-COPY scripts/kendo_magi2_reference_node.py /opt/magi2/ComfyUI/custom_nodes/comfyui-magi2-native/
-RUN printf '\nfrom .kendo_magi2_reference_node import KendoMAGI2ReferenceEncode\nNODE_CLASS_MAPPINGS["KendoMAGI2ReferenceEncode"] = KendoMAGI2ReferenceEncode\nNODE_DISPLAY_NAME_MAPPINGS["KendoMAGI2ReferenceEncode"] = "MAGI-2 Reference Encode (Kendo)"\n' >> /opt/magi2/ComfyUI/custom_nodes/comfyui-magi2-native/__init__.py
-COPY scripts/magi2_smoke.sh /tmp/
-RUN /bin/bash /tmp/magi2_smoke.sh
+FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1.2@sha256:4eaadf9281863f093da28f52d52ec64f09467588ca620cef5b2745d71ba3cda3
+COPY scripts/magi2_page.py /opt/magi2/
 COPY mcp/magi2.mjs /opt/kendo-mcp/magi2.mjs
-COPY web/magi2/ /opt/magi2/web/
+COPY web/magi2/index.html /opt/magi2/web/
 EXPOSE 3000 3001 8188

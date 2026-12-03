@@ -6,6 +6,9 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 
+const DEFAULT_PREVIEW_STEPS = 100;
+const DEFAULT_REFINER_STEPS = 5;
+
 function sendJSON(res, status, value) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(value));
@@ -46,15 +49,16 @@ export function createMagiMcp({ code, pageBase, publicPage }) {
     }
     if (req.method !== 'POST') return sendJSON(res, 405, { error: 'Use Streamable HTTP POST' });
 
-    const mcp = new McpServer({ name: 'Magi-2 V.1', version: '1.2.0' });
+    const mcp = new McpServer({ name: 'Magi-2 V.1', version: '1.3.0' });
     register(mcp, 'magi2_status', 'Check model readiness, GPU and the generation queue.', {}, async () => ({
       ...(await page('status')), duration_seconds: 10, resolutions: ['540p', '1080p'], max_reference_images: 10,
+      default_preview_steps: DEFAULT_PREVIEW_STEPS, default_refiner_steps: DEFAULT_REFINER_STEPS,
     }));
     register(mcp, 'magi2_generate', 'Queue one 10-second clip with audio. Optionally pass the reference list copied from the Magi-2 Page. Address photos as <Figure 1>, <Figure 2>, etc. Use 540p to preview or 1080p for Preview + Refiner. Poll magi2_job_status with the returned job_id. Do not retry automatically on timeouts.', {
       prompt: z.string().trim().min(1).max(8000),
       resolution: z.enum(['540p', '1080p']).default('1080p'),
-      preview_steps: z.number().int().min(1).max(100).default(3),
-      refiner_steps: z.number().int().min(1).max(20).default(5).describe('Used only for 1080p'),
+      preview_steps: z.number().int().min(1).max(100).default(DEFAULT_PREVIEW_STEPS),
+      refiner_steps: z.number().int().min(1).max(20).default(DEFAULT_REFINER_STEPS).describe('Used only for 1080p'),
       seed: z.number().int().min(0).max(0xffffffff).optional(),
       encoder: z.enum(['cpu', 'gpu (low RAM)']).default('cpu'),
       references: z.array(z.object({
