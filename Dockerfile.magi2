@@ -20,6 +20,20 @@ RUN set -eux; \
       -r /opt/magi2/ComfyUI/requirements.txt -r "$pack/requirements.txt"; \
     /opt/magi2/venv/bin/python -c 'import torch, triton; from transformers import Qwen3_5ForConditionalGeneration; print(torch.__version__, torch.version.cuda, triton.__version__)'
 
+RUN set -eu; \
+    cd /opt/magi2/ComfyUI; \
+    /opt/magi2/venv/bin/python main.py --cpu --disable-auto-launch \
+      --listen 127.0.0.1 --port 48188 --models-directory /tmp/magi2-smoke-models \
+      --user-directory /tmp/magi2-smoke-user > /tmp/magi2-smoke.log 2>&1 & \
+    smoke_pid=$!; \
+    trap 'kill "$smoke_pid" 2>/dev/null || true' EXIT; \
+    for attempt in $(seq 1 45); do \
+      if curl -fsS http://127.0.0.1:48188/object_info/MAGI2RefinerLatent -o /tmp/magi2-node.json 2>/dev/null; then break; fi; \
+      if ! kill -0 "$smoke_pid" 2>/dev/null; then cat /tmp/magi2-smoke.log; exit 1; fi; \
+      sleep 1; \
+    done; \
+    if ! grep -q 'MAGI2RefinerLatent' /tmp/magi2-node.json; then cat /tmp/magi2-smoke.log; exit 1; fi
+
 COPY scripts/page_server.py /opt/magi2/page_server_base.py
 COPY scripts/magi2_manifest.py scripts/magi2_download.py scripts/magi2_page.py scripts/magi2_entrypoint.sh /opt/magi2/
 COPY web/magi2/ /opt/magi2/web/
