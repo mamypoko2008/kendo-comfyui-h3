@@ -1,0 +1,12 @@
+{
+  "name": "Kendo-ComfyUI-H3 V5 beta.1",
+  "image": "ghcr.io/mamypoko2008/kendo-comfyui-h3:v5.0.0-beta.1",
+  "category": "NVIDIA",
+  "disk": 50,
+  "mounts": {"persistent": {"size": 180, "path": "/workspace"}},
+  "ports": ["3000/http", "3001/http", "8188/http"],
+  "startSsh": false,
+  "startJupyter": false,
+  "serverless": false,
+  "public": false
+}

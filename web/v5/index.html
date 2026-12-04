@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kendo H3 V5</title>
+  <link rel="stylesheet" href="/studio.css">
+  <link rel="stylesheet" href="/v5.css">
+  <script src="/v5.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">K</span><b>Kendo Studio</b></div>
+    <div class="top-actions"><span id="status" role="status">กำลังเชื่อมต่อ</span><a id="comfy" target="_blank" rel="noopener" hidden>ComfyUI ↗</a></div>
+  </header>
+  <main>
+    <section class="intro">
+      <h1>MiniMax H3 <span>V5</span></h1>
+    </section>
+    <div id="preparation" class="preparation" role="status"><p id="preparation-text">รอ ComfyUI และโมเดล</p><progress id="progress" max="100" value="0" aria-label="ดาวน์โหลดโมเดล"></progress></div>
+    <div class="workspace">
+      <form id="generate-form" class="panel">
+        <h2>สร้างคลิปต้นฉบับ</h2>
+        <label for="preset">โหมดสร้างคลิป</label>
+        <select id="preset">
+          <option value="044">044 · 10Eros · ภาพอ้างอิง</option>
+          <option value="045">045 · TurboFusion · ภาพแรก</option>
+        </select>
+        <div class="reference-control">
+          <label id="reference-label" for="images">ภาพอ้างอิง</label>
+          <input id="images" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+          <p id="image-hint">สูงสุด 9 รูป · รูปละไม่เกิน 12 MB · เรียกใน Prompt ด้วย &lt;Picture 1&gt;</p>
+          <div id="references" class="references"></div>
+          <button id="copy-refs" type="button" class="minor" hidden>คัดลอกภาพสำหรับ MCP</button>
+        </div>
+        <label for="prompt">Prompt</label>
+        <textarea id="prompt" required maxlength="8000"></textarea>
+        <div class="passes parameters">
+          <label>วินาที <input id="duration" type="number" min="5" max="15" step="0.5" value="5" required></label>
+          <label>Steps <input id="steps" type="number" min="1" max="30" value="8" required></label>
+          <label id="ratio-wrap">สัดส่วน <select id="ratio"><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
+          <label>ความละเอียด <select id="mp"><option value="0.4">Draft · 0.4 MP</option><option value="0.7">0.7 MP</option><option value="1" selected>1 MP</option></select></label>
+        </div>
+        <details>
+          <summary>ตั้งค่า Seed</summary>
+          <input id="seed" type="number" min="0" max="4294967295" placeholder="สุ่มอัตโนมัติ" aria-label="Seed">
+        </details>
+        <button id="generate" type="submit" disabled>สร้างคลิป</button>
+        <p id="generation-status" class="feedback" role="status"></p>
+      </form>
+      <section class="panel">
+        <div class="section-line"><h2>คลิปของฉัน</h2><span id="queue" class="queue">กำลังอ่านคิว</span></div>
+        <details class="connection">
+          <summary>เชื่อมต่อ Claude ด้วย MCP</summary>
+          <div class="connection-field"><input id="mcp" readonly aria-label="MCP URL"><button id="copy-mcp" type="button" disabled>คัดลอก URL</button></div>
+          <p id="mcp-status" role="status"></p>
+        </details>
+        <div class="player"><video id="video" controls playsinline preload="metadata" hidden></video><p id="empty">ผลลัพธ์จะแสดงที่นี่</p></div>
+        <div id="actions" class="section-line clip-actions" hidden>
+          <a id="download" download>ดาวน์โหลด MP4</a>
+          <button id="upscale" class="primary" type="button">อัปสเกล 2× ด้วย Kandinsky</button>
+        </div>
+        <p id="upscale-status" class="feedback" role="status"></p>
+        <div id="files" class="files" aria-label="คลิปที่บันทึกไว้"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

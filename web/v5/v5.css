@@ -1,0 +1,15 @@
+:root { --accent: #ffa6ba; --bg: #171419; --panel: #221c23; --line: #453844; }
+.brand-icon, #generate, .primary { color: #29141c; }
+label[for="prompt"] { display: block; margin-top: 1rem; }
+.parameters { margin-top: .9rem; }
+.references { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; margin-top: .55rem; }
+.references figure { margin: 0; min-width: 0; }
+.references img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: .35rem; }
+.references figcaption { font-size: .8rem; color: var(--muted); }
+.references button { display: block; }
+.minor, .primary { border: 1px solid var(--line); padding: .45rem .7rem; border-radius: .45rem; background: var(--bg); }
+.primary { background: var(--accent); border: 0; font-weight: 700; }
+.primary:disabled, .minor:disabled { opacity: .45; cursor: default; }
+.clip-actions { margin-top: .9rem; }
+.files button[aria-pressed="true"] { border-color: var(--accent); }
+.section-line h2 { margin-bottom: 0; }

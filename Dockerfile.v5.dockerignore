@@ -1,0 +1,9 @@
+.git
+.github
+dist
+installer
+studio-preview
+**/node_modules
+**/__pycache__
+*.zip
+*.png
