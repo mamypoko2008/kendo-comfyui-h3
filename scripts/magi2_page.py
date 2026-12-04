@@ -271,6 +271,16 @@ class Handler(base.KendoPageHandler):
                 return self.send_json(200, {"mcp_url": connection_url()})
             if path == "/api/magi2/results":
                 return self.send_json(200, {"videos": video_list()})
+            if path == "/api/magi2/references":
+                if self.headers.get("X-Magi2-Page") != "1" or self.headers.get("Sec-Fetch-Site") == "cross-site":
+                    return self.send_json(403, {"error": "เปิดผ่านหน้า Magi-2 หรือ MCP"})
+                images = sorted(
+                    ((file.stat().st_mtime, f"magi2-reference/{file.name}")
+                     for file in REFERENCES.glob("*.png")
+                     if not file.is_symlink() and REFERENCE_NAME.fullmatch(f"magi2-reference/{file.name}")),
+                    reverse=True,
+                )
+                return self.send_json(200, {"references": [{"image": name} for _, name in images[:100]]})
             if path.startswith("/api/magi2/jobs/"):
                 job = path.rsplit("/", 1)[-1]
                 if JOB_ID.fullmatch(job):

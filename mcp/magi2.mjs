@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 const DEFAULT_PREVIEW_STEPS = 100;
 const DEFAULT_REFINER_STEPS = 5;
+const MAX_BASE64 = 16 * 1024 * 1024;
 
 function sendJSON(res, status, value) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -17,12 +18,13 @@ function sendJSON(res, status, value) {
 export function createMagiMcp({ code, pageBase, publicPage }) {
   const endpoint = Buffer.from('/mcp/' + code);
   async function page(route, settings) {
+    const binary = Buffer.isBuffer(settings);
     const response = await fetch(pageBase + '/api/magi2/' + route, {
       signal: AbortSignal.timeout(35000),
+      headers: { 'Content-Type': binary ? 'application/octet-stream' : 'application/json', 'X-Magi2-Page': '1' },
       ...(settings && {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Magi2-Page': '1' },
-        body: JSON.stringify(settings),
+        body: binary ? settings : JSON.stringify(settings),
       }),
     });
     const body = await response.json();
@@ -48,13 +50,22 @@ export function createMagiMcp({ code, pageBase, publicPage }) {
       return sendJSON(res, 404, { error: 'Not found' });
     }
     if (req.method !== 'POST') return sendJSON(res, 405, { error: 'Use Streamable HTTP POST' });
+    if (Number(req.headers['content-length']) > MAX_BASE64 + 65536) return sendJSON(res, 413, { error: 'Image is too large' });
 
-    const mcp = new McpServer({ name: 'Magi-2 V.1', version: '1.3.0' });
+    const mcp = new McpServer({ name: 'Magi-2 V.1', version: '1.4.0' });
     register(mcp, 'magi2_status', 'Check model readiness, GPU and the generation queue.', {}, async () => ({
       ...(await page('status')), duration_seconds: 10, resolutions: ['540p', '1080p'], max_reference_images: 10,
       default_preview_steps: DEFAULT_PREVIEW_STEPS, default_refiner_steps: DEFAULT_REFINER_STEPS,
     }));
-    register(mcp, 'magi2_generate', 'Queue one 10-second clip with audio. Optionally pass the reference list copied from the Magi-2 Page. Address photos as <Figure 1>, <Figure 2>, etc. Use 540p to preview or 1080p for Preview + Refiner. Poll magi2_job_status with the returned job_id. Do not retry automatically on timeouts.', {
+    register(mcp, 'magi2_upload_image', 'Upload a local PNG, JPEG or WebP reference image up to 12 MB. Read the file on the client and pass its plain base64 bytes. Use the returned reference_image ID in magi2_generate.', {
+      base64: z.string().min(4).max(MAX_BASE64),
+    }, ({ base64 }) => {
+      const bytes = Buffer.from(base64, 'base64');
+      if (!bytes.length || bytes.toString('base64') !== base64) throw Error('Supply plain base64 image bytes');
+      return page('reference', bytes);
+    });
+    register(mcp, 'magi2_list_references', 'List reference image IDs already uploaded through the Magi-2 Page or MCP, newest first.', {}, () => page('references'));
+    register(mcp, 'magi2_generate', 'Queue one 10-second clip with audio. Use image IDs from magi2_upload_image, magi2_list_references, or the Magi-2 Page. Address each image as <Figure 1>, <Figure 2>, etc. Use 540p to preview or 1080p for Preview + Refiner. Poll magi2_job_status with the returned job_id. Do not retry automatically on timeouts.', {
       prompt: z.string().trim().min(1).max(8000),
       resolution: z.enum(['540p', '1080p']).default('1080p'),
       preview_steps: z.number().int().min(1).max(100).default(DEFAULT_PREVIEW_STEPS),

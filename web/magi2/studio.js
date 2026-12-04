@@ -21,6 +21,7 @@ const mcpUrl = byId("mcp-url");
 const copyMcp = byId("copy-mcp");
 const referenceInput = byId("reference-image");
 const referenceList = byId("reference-list");
+const uploadReference = byId("upload-reference");
 const copyReference = byId("copy-reference");
 const references = [];
 const referenceRoles = {
@@ -99,6 +100,8 @@ function renderReferences() {
   });
   referenceList.replaceChildren(...cards);
   referenceList.hidden = cards.length === 0;
+  uploadReference.hidden = !references.some(item => !item.image);
+  uploadReference.disabled = submitting;
   copyReference.hidden = !references.length || references.some(item => !item.image);
 }
 
@@ -119,6 +122,39 @@ copyReference.addEventListener("click", async () => {
     message("คัดลอกรายการภาพสำหรับ MCP แล้ว");
   } catch {
     message(value);
+  }
+});
+
+async function uploadReferences() {
+  for (const [index, item] of references.entries()) {
+    if (item.image) continue;
+    message(`กำลังอัปโหลดภาพอ้างอิง ${index + 1}/${references.length}`);
+    const image = await api("/api/magi2/reference", {
+      method: "POST",
+      headers: { "X-Magi2-Page": "1" },
+      body: item.file,
+    });
+    item.image = image.reference_image;
+  }
+}
+
+function setSubmitting(value) {
+  submitting = value;
+  referenceInput.disabled = value;
+  generate.disabled = value || !ready || Boolean(job);
+  renderReferences();
+}
+
+uploadReference.addEventListener("click", async () => {
+  if (submitting) return;
+  setSubmitting(true);
+  try {
+    await uploadReferences();
+    message("ส่งรูปเข้า Pod แล้ว ใช้ magi2_list_references ใน MCP หรือคัดลอกรายการภาพ");
+  } catch (error) {
+    message(error.message, true);
+  } finally {
+    setSubmitting(false);
   }
 });
 
@@ -252,23 +288,11 @@ async function refresh() {
 form.addEventListener("submit", async event => {
   event.preventDefault();
   if (!ready || submitting || job) return;
-  submitting = true;
-  generate.disabled = true;
-  referenceInput.disabled = true;
-  renderReferences();
+  setSubmitting(true);
   const seed = byId("seed").value;
   let submittingJob = false;
   try {
-    for (const [index, item] of references.entries()) {
-      if (item.image) continue;
-      message(`กำลังอัปโหลดภาพอ้างอิง ${index + 1}/${references.length}`);
-      const image = await api("/api/magi2/reference", {
-        method: "POST",
-        headers: { "X-Magi2-Page": "1" },
-        body: item.file,
-      });
-      item.image = image.reference_image;
-    }
+    await uploadReferences();
     submittingJob = true;
     message("กำลังส่งงานเข้า ComfyUI");
     const result = await api("/api/magi2/generate", {
@@ -289,10 +313,7 @@ form.addEventListener("submit", async event => {
   } catch (error) {
     message(error.message + (submittingJob ? " · ตรวจคิวก่อนกดส่งซ้ำ" : ""), true);
   } finally {
-    submitting = false;
-    referenceInput.disabled = false;
-    renderReferences();
-    generate.disabled = !ready || Boolean(job);
+    setSubmitting(false);
   }
 });
 

@@ -16,10 +16,24 @@ async function listen(server) {
 test('Magi-2 MCP protects the connector and shares resolution settings and job results with the Page', async () => {
   const code = 'a'.repeat(48);
   const jobId = '91ef0519-adbf-43b0-bf62-cc0a1bc18cf3';
+  const image = 'magi2-reference/' + 'a'.repeat(32) + '.png';
+  const imageBytes = Buffer.alloc(12 * 1024 * 1024, 0x2a);
   let submitted;
   const fakePage = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
     if (req.url === '/api/magi2/status') return res.end('{"ready":true}');
+    if (req.url === '/api/magi2/reference') {
+      assert.equal(req.headers['x-magi2-page'], '1');
+      assert.equal(req.headers['content-type'], 'application/octet-stream');
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      assert.deepEqual(Buffer.concat(chunks), imageBytes);
+      return res.end(JSON.stringify({ reference_image: image }));
+    }
+    if (req.url === '/api/magi2/references') {
+      assert.equal(req.headers['x-magi2-page'], '1');
+      return res.end(JSON.stringify({ references: [{ image }] }));
+    }
     if (req.url === '/api/magi2/generate') {
       assert.equal(req.headers['x-magi2-page'], '1');
       let body = '';
@@ -41,8 +55,16 @@ test('Magi-2 MCP protects the connector and shares resolution settings and job r
     assert.equal((await fetch(endpoint + '/mcp/incorrect', { method: 'POST' })).status, 404);
     await client.connect(new StreamableHTTPClientTransport(new URL(endpoint + '/mcp/' + code)));
     assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), [
-      'magi2_status', 'magi2_generate', 'magi2_job_status',
+      'magi2_status', 'magi2_upload_image', 'magi2_list_references', 'magi2_generate', 'magi2_job_status',
     ]);
+    const upload = await client.callTool({
+      name: 'magi2_upload_image', arguments: { base64: imageBytes.toString('base64') },
+    });
+    assert.equal(upload.structuredContent?.reference_image, image);
+    const list = await client.callTool({ name: 'magi2_list_references', arguments: {} });
+    assert.deepEqual(list.structuredContent.references, [{ image }]);
+    const invalid = await client.callTool({ name: 'magi2_upload_image', arguments: { base64: 'invalid!' } });
+    assert.equal(invalid.isError, true);
     const state = await client.callTool({ name: 'magi2_status', arguments: {} });
     assert.deepEqual(state.structuredContent.resolutions, ['540p', '1080p']);
     assert.equal(state.structuredContent.max_reference_images, 10);
