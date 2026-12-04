@@ -5,12 +5,16 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 
+const MAX_BASE64 = 16 * 1024 * 1024;
+
 export function createV5Mcp(code, page, origin) {
   const path = Buffer.from('/mcp/' + code);
   async function request(route, data) {
+    const binary = Buffer.isBuffer(data);
     const response = await fetch(page + '/api/v5/' + route, {
       signal: AbortSignal.timeout(35000),
-      ...(data && { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Kendo-V5': '1' }, body: JSON.stringify(data) }),
+      headers: { 'Content-Type': binary ? 'application/octet-stream' : 'application/json', 'X-Kendo-V5': '1' },
+      ...(data && { method: 'POST', body: binary ? data : JSON.stringify(data) }),
     });
     const result = await response.json();
     if (!response.ok) throw Error(result.error || 'Kendo V5 request failed');
@@ -22,7 +26,8 @@ export function createV5Mcp(code, page, origin) {
     const incoming = Buffer.from(req.url || '');
     if (incoming.length !== path.length || !timingSafeEqual(incoming, path)) { res.writeHead(404).end(); return; }
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
-    const server = new McpServer({ name: 'Kendo H3 V5', version: '5.0.0-beta.1' });
+    if (Number(req.headers['content-length']) > MAX_BASE64 + 65536) { res.writeHead(413).end(); return; }
+    const server = new McpServer({ name: 'Kendo H3 V5', version: '5.0.0-beta.2' });
     function tool(name, description, inputSchema, handle) {
       server.registerTool(name, { description, inputSchema }, async params => {
         try {
@@ -36,7 +41,15 @@ export function createV5Mcp(code, page, origin) {
     const seed = z.number().int().min(0).max(0xffffffff).optional();
     tool('kendo_v5_status', 'Check model downloads and the ComfyUI queue.', {}, () => request('status'));
     tool('kendo_v5_list_videos', 'List draft and upscaled clips with URLs.', {}, () => request('files'));
-    tool('kendo_v5_generate', 'Queue an H3 draft. Copy image IDs from the Page. 044 uses 10Eros Ref2VA, 8 steps by default, and multiple refs. 045 uses 7 steps by default and exactly one opening image; the image controls its aspect ratio.', {
+    tool('kendo_v5_upload_image', 'Upload a local PNG, JPEG or WebP (up to 12 MB). Read the file on the client and send its base64 bytes. Pass the returned image ID to kendo_v5_generate.', {
+      base64: z.string().min(4).max(MAX_BASE64),
+    }, ({base64}) => {
+      const bytes = Buffer.from(base64, 'base64');
+      if (!bytes.length || bytes.toString('base64') !== base64) throw Error('Supply plain base64 image bytes');
+      return request('upload', bytes);
+    });
+    tool('kendo_v5_list_images', 'List image IDs uploaded through the Page or MCP.', {}, () => request('images'));
+    tool('kendo_v5_generate', 'Queue an H3 draft with image IDs from kendo_v5_upload_image, kendo_v5_list_images, or the Page. 044 uses 10Eros Ref2VA, 8 steps by default, and multiple refs. 045 uses 7 steps by default and one opening image.', {
       prompt: z.string().trim().min(1).max(8000),
       images: z.array(z.string().regex(/^magi2-reference\/[a-f0-9]{32}\.png$/)).min(1).max(9),
       preset: z.enum(['044', '045']).default('044'),

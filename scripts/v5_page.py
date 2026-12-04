@@ -135,6 +135,14 @@ class Handler(shared.Handler):
                 return self.send_json(200, status())
             if request.path == "/api/v5/files":
                 return self.send_json(200, {"videos": files()})
+            if request.path == "/api/v5/images" and self.from_page():
+                paths = (ROOT / "input" / "magi2-reference").glob("*.png")
+                images = sorted(
+                    ((path.stat().st_mtime, f"magi2-reference/{path.name}") for path in paths
+                     if not path.is_symlink() and shared.REFERENCE_NAME.fullmatch(f"magi2-reference/{path.name}")),
+                    reverse=True,
+                )
+                return self.send_json(200, {"images": [name for _, name in images[:100]]})
             if request.path == "/api/v5/connection" and self.from_page():
                 return self.send_json(200, {"url": public_origin(MCP) + "/mcp/" + CODE.read_text().strip()})
             if request.path.startswith("/api/v5/jobs/"):

@@ -1,0 +1,3 @@
+FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:v5.0.0-beta.1@sha256:ff39bd1777e2a09066e95811bf876a204aa758b89109e5421a39d8bed4b6f1b3
+COPY mcp/v5.mjs /opt/kendo-mcp/
+COPY scripts/v5_page.py /opt/kendo-v5/
