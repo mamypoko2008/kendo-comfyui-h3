@@ -4,7 +4,6 @@ const images = [];
 const jobs = new Map();
 const generate = get("generate");
 const upscale = get("upscale");
-const preset = get("preset");
 let ready = false;
 let busy = false;
 let selected = null;
@@ -26,7 +25,6 @@ async function api(path, body) {
 }
 
 function renderImages() {
-  const max = preset.value === "045" ? 1 : 9;
   const figures = images.map((image, index) => {
     const figure = document.createElement("figure");
     const photo = document.createElement("img");
@@ -48,31 +46,21 @@ function renderImages() {
     return figure;
   });
   get("references").replaceChildren(...figures);
-  get("images").disabled = busy || images.length >= max;
-  get("images").multiple = max > 1;
+  get("images").disabled = busy || images.length >= 9;
   get("copy-refs").hidden = !images.length || images.some(item => !item.name);
   updateButtons();
 }
 
 function updateButtons() {
   generate.disabled = !ready || busy || !images.length || images.some(image => !image.name)
-    || (preset.value === "045" && images.length !== 1) || jobs.has("generate");
+    || jobs.has("generate");
   upscale.disabled = !ready || busy || selected?.kind !== "draft" || jobs.has("upscale");
 }
-
-preset.addEventListener("change", () => {
-  const fusion = preset.value === "045";
-  get("steps").value = fusion ? 7 : 8;
-  get("ratio-wrap").hidden = fusion;
-  get("reference-label").textContent = fusion ? "ภาพแรก" : "ภาพอ้างอิง";
-  get("image-hint").textContent = fusion ? "เลือก 1 รูป · สัดส่วนคลิปจะตามรูปที่แนบ" : "สูงสุด 9 รูป · รูปละไม่เกิน 12 MB · เรียกใน Prompt ด้วย <Picture 1>";
-  renderImages();
-});
 
 get("images").addEventListener("change", async event => {
   const picked = [...event.target.files];
   event.target.value = "";
-  if (images.length + picked.length > (preset.value === "045" ? 1 : 9)) {
+  if (images.length + picked.length > 9) {
     get("generation-status").textContent = "จำนวนภาพเกินที่โหมดนี้รับได้";
     return;
   }
@@ -164,7 +152,7 @@ async function send(route, body, feedback) {
 get("generate-form").addEventListener("submit", event => {
   event.preventDefault();
   if (generate.disabled) return;
-  void send("generate", { prompt: get("prompt").value, preset: preset.value,
+  void send("generate", { prompt: get("prompt").value,
     images: images.map(i => i.name), duration: Number(get("duration").value), steps: Number(get("steps").value),
     ratio: get("ratio").value, megapixels: get("mp").value, seed: get("seed").value ? Number(get("seed").value) : null,
   }, get("generation-status"));

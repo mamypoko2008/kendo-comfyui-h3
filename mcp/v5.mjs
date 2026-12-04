@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
+import { importReferenceUrls, referenceUrlInput } from './reference-url.mjs';
 
 const MAX_BASE64 = 16 * 1024 * 1024;
 
@@ -27,7 +28,7 @@ export function createV5Mcp(code, page, origin) {
     if (incoming.length !== path.length || !timingSafeEqual(incoming, path)) { res.writeHead(404).end(); return; }
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
     if (Number(req.headers['content-length']) > MAX_BASE64 + 65536) { res.writeHead(413).end(); return; }
-    const server = new McpServer({ name: 'Kendo H3 V5', version: '5.0.0-beta.2' });
+    const server = new McpServer({ name: 'Kendo H3 V5', version: '5.0.0-beta.3' });
     function tool(name, description, inputSchema, handle) {
       server.registerTool(name, { description, inputSchema }, async params => {
         try {
@@ -49,10 +50,11 @@ export function createV5Mcp(code, page, origin) {
       return request('upload', bytes);
     });
     tool('kendo_v5_list_images', 'List image IDs uploaded through the Page or MCP.', {}, () => request('images'));
-    tool('kendo_v5_generate', 'Queue an H3 draft with image IDs from kendo_v5_upload_image, kendo_v5_list_images, or the Page. 044 uses 10Eros Ref2VA, 8 steps by default, and multiple refs. 045 uses 7 steps by default and one opening image.', {
+    tool('kendo_upload_from_url', 'Import public HTTPS PNG, JPEG or WebP links into V5. Pass uploaded[].image to kendo_v5_generate images in the same order.', referenceUrlInput,
+      ({ urls }) => importReferenceUrls(urls, async bytes => (await request('upload', bytes)).image));
+    tool('kendo_v5_generate', 'Queue a 10Eros Ref2VA draft with image IDs from kendo_upload_from_url, kendo_v5_list_images, or the Page. Uses 8 steps by default.', {
       prompt: z.string().trim().min(1).max(8000),
       images: z.array(z.string().regex(/^magi2-reference\/[a-f0-9]{32}\.png$/)).min(1).max(9),
-      preset: z.enum(['044', '045']).default('044'),
       duration: z.number().min(5).max(15).default(5),
       megapixels: z.enum(['0.4', '0.7', '1']).default('1'),
       ratio: z.enum(['9:16', '16:9', '1:1']).default('9:16'),

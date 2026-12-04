@@ -55,7 +55,7 @@ test('Magi-2 MCP protects the connector and shares resolution settings and job r
     assert.equal((await fetch(endpoint + '/mcp/incorrect', { method: 'POST' })).status, 404);
     await client.connect(new StreamableHTTPClientTransport(new URL(endpoint + '/mcp/' + code)));
     assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), [
-      'magi2_status', 'magi2_upload_image', 'magi2_list_references', 'magi2_generate', 'magi2_job_status',
+      'magi2_status', 'magi2_upload_image', 'magi2_list_references', 'kendo_upload_from_url', 'magi2_generate', 'magi2_job_status',
     ]);
     const upload = await client.callTool({
       name: 'magi2_upload_image', arguments: { base64: imageBytes.toString('base64') },
@@ -63,6 +63,8 @@ test('Magi-2 MCP protects the connector and shares resolution settings and job r
     assert.equal(upload.structuredContent?.reference_image, image);
     const list = await client.callTool({ name: 'magi2_list_references', arguments: {} });
     assert.deepEqual(list.structuredContent.references, [{ image }]);
+    const blocked = await client.callTool({ name: 'kendo_upload_from_url', arguments: { urls: ['https://169.254.169.254/file.png'] } });
+    assert.deepEqual(blocked.structuredContent, { uploaded: [], failed: [{ index: 1, error: 'Use a public image host' }] });
     const invalid = await client.callTool({ name: 'magi2_upload_image', arguments: { base64: 'invalid!' } });
     assert.equal(invalid.isError, true);
     const state = await client.callTool({ name: 'magi2_status', arguments: {} });

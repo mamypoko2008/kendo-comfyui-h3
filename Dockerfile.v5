@@ -14,7 +14,7 @@ COPY scripts/magi2_page.py scripts/page_server.py /opt/kendo-v5/
 COPY scripts/v5_models.py /opt/kendo-v5/magi2_manifest.py
 COPY scripts/magi2_download.py /opt/kendo-v5/download.py
 COPY scripts/v5_smoke.py /tmp/v5_smoke.py
-COPY mcp/v5.mjs /opt/kendo-mcp/
+COPY mcp/v5.mjs mcp/reference-url.mjs /opt/kendo-mcp/
 COPY web/magi2/studio.css /opt/kendo-v5/web/
 COPY web/v5/ /opt/kendo-v5/web/
 RUN set -eu; \

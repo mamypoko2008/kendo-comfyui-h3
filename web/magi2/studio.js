@@ -105,15 +105,14 @@ function renderReferences() {
   copyReference.hidden = !references.length || references.some(item => !item.image);
 }
 
-referenceInput.addEventListener("change", () => {
+referenceInput.addEventListener("change", async () => {
   const selected = Array.from(referenceInput.files);
   referenceInput.value = "";
   if (!selected.length) return;
   if (references.length + selected.length > 10) return message("แนบภาพอ้างอิงได้สูงสุด 10 รูป", true);
   if (selected.some(file => !file.size || file.size > 12 * 1024**2)) return message("เลือกรูปขนาดไม่เกิน 12 MB ต่อไฟล์", true);
   for (const file of selected) references.push({ file, preview: URL.createObjectURL(file), role: "general", image: null });
-  renderReferences();
-  message("");
+  await sendReferencesToPod();
 });
 copyReference.addEventListener("click", async () => {
   const value = JSON.stringify(referencePayload());
@@ -145,7 +144,7 @@ function setSubmitting(value) {
   renderReferences();
 }
 
-uploadReference.addEventListener("click", async () => {
+async function sendReferencesToPod() {
   if (submitting) return;
   setSubmitting(true);
   try {
@@ -156,7 +155,8 @@ uploadReference.addEventListener("click", async () => {
   } finally {
     setSubmitting(false);
   }
-});
+}
+uploadReference.addEventListener("click", sendReferencesToPod);
 
 function setJob(id) {
   job = id;

@@ -17,9 +17,10 @@ def metadata():
 
 
 nodes = metadata()
-graphs = [workflows.generate("test", ["image.png"], preset, 5, 768, 1376, 1, steps, 42, "test")
-          for preset, steps in (("044", 8), ("045", 7))]
-graphs.append(workflows.upscale("source.mp4", "test", 42))
+graphs = [
+    workflows.generate("test", ["image.png"], 5, 768, 1376, 8, 42, "test"),
+    workflows.upscale("source.mp4", "test", 42),
+]
 for graph in graphs:
     for node in graph.values():
         kind, values = node["class_type"], node["inputs"]

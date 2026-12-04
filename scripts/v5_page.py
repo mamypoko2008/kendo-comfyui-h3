@@ -77,7 +77,6 @@ def submit(data, upscale=False):
         graph = flows.upscale(name, "KendoV5/Upscale_" + secrets.token_hex(8), seed)
     else:
         prompt = data.get("prompt")
-        preset = data.get("preset", "044")
         refs = data.get("images", [])
         duration = data.get("duration", 5)
         steps = data.get("steps")
@@ -85,10 +84,12 @@ def submit(data, upscale=False):
         ratio = data.get("ratio", "9:16")
         if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 8000:
             raise ValueError("กรอก Prompt ความยาว 1–8,000 ตัวอักษร")
-        if preset not in ("044", "045") or size not in SIZES or ratio not in ("9:16", "16:9", "1:1"):
-            raise ValueError("เลือกโหมด ขนาดภาพ หรือสัดส่วนให้ถูกต้อง")
-        if not isinstance(refs, list) or not 1 <= len(refs) <= (1 if preset == "045" else 9):
-            raise ValueError("แนบภาพ 1 รูปสำหรับ 045 หรือ 1–9 รูปสำหรับ 044")
+        if data.get("preset") not in (None, "044"):
+            raise ValueError("V5 ใช้โมเดล 10Eros")
+        if size not in SIZES or ratio not in ("9:16", "16:9", "1:1"):
+            raise ValueError("เลือกขนาดภาพหรือสัดส่วนให้ถูกต้อง")
+        if not isinstance(refs, list) or not 1 <= len(refs) <= 9:
+            raise ValueError("แนบภาพอ้างอิง 1–9 รูป")
         for ref in refs:
             if not isinstance(ref, str) or not shared.REFERENCE_NAME.fullmatch(ref):
                 raise ValueError("ใช้ชื่อภาพที่อัปโหลดผ่านหน้า V5")
@@ -98,7 +99,7 @@ def submit(data, upscale=False):
         if type(duration) not in (int, float) or not 5 <= duration <= 15:
             raise ValueError("เลือกความยาว 5–15 วินาที")
         if steps is None:
-            steps = 7 if preset == "045" else 8
+            steps = 8
         if type(steps) is not int or not 1 <= steps <= 30:
             raise ValueError("Steps ต้องเป็นจำนวนเต็ม 1–30")
         width, height = SIZES[size]
@@ -106,7 +107,7 @@ def submit(data, upscale=False):
             width, height = height, width
         elif ratio == "1:1":
             width = height = round((float(size) * 1e6)**0.5 / 32) * 32
-        graph = flows.generate(prompt.strip(), refs, preset, duration, width, height, float(size), steps, seed,
+        graph = flows.generate(prompt.strip(), refs, duration, width, height, steps, seed,
                                "KendoV5/Draft_" + secrets.token_hex(8))
     result = shared.comfy("/prompt", {"prompt": graph}, timeout=30)
     return {"job_id": result["prompt_id"], "seed": seed}

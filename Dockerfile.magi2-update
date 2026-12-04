@@ -1,5 +1,5 @@
-FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1.3@sha256:4a6be56b271c600ccf9e47ac228f2e6b60943ac8a057e78e50afdfc93ed43da2
+FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1.4@sha256:1c49f6e2b1c700440ea319b9379e93ef74c6b06cc9f0f4444ef3104f86aaddb0
 COPY scripts/magi2_page.py /opt/magi2/
-COPY mcp/magi2.mjs /opt/kendo-mcp/magi2.mjs
+COPY mcp/magi2.mjs mcp/reference-url.mjs /opt/kendo-mcp/
 COPY web/magi2/index.html web/magi2/studio.js scripts/Send-Magi2Image.ps1 /opt/magi2/web/
 EXPOSE 3000 3001 8188

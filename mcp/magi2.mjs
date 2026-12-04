@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
+import { importReferenceUrls, referenceUrlInput } from './reference-url.mjs';
 
 const DEFAULT_PREVIEW_STEPS = 100;
 const DEFAULT_REFINER_STEPS = 5;
@@ -52,7 +53,7 @@ export function createMagiMcp({ code, pageBase, publicPage }) {
     if (req.method !== 'POST') return sendJSON(res, 405, { error: 'Use Streamable HTTP POST' });
     if (Number(req.headers['content-length']) > MAX_BASE64 + 65536) return sendJSON(res, 413, { error: 'Image is too large' });
 
-    const mcp = new McpServer({ name: 'Magi-2 V.1', version: '1.4.0' });
+    const mcp = new McpServer({ name: 'Magi-2 V.1', version: '1.5.0' });
     register(mcp, 'magi2_status', 'Check model readiness, GPU and the generation queue.', {}, async () => ({
       ...(await page('status')), duration_seconds: 10, resolutions: ['540p', '1080p'], max_reference_images: 10,
       default_preview_steps: DEFAULT_PREVIEW_STEPS, default_refiner_steps: DEFAULT_REFINER_STEPS,
@@ -65,6 +66,8 @@ export function createMagiMcp({ code, pageBase, publicPage }) {
       return page('reference', bytes);
     });
     register(mcp, 'magi2_list_references', 'List reference image IDs already uploaded through the Magi-2 Page or MCP, newest first.', {}, () => page('references'));
+    register(mcp, 'kendo_upload_from_url', 'Import public HTTPS PNG, JPEG or WebP links into Magi-2. Pass uploaded[].image to magi2_generate references in the same order.', referenceUrlInput,
+      ({ urls }) => importReferenceUrls(urls, async bytes => (await page('reference', bytes)).reference_image));
     register(mcp, 'magi2_generate', 'Queue one 10-second clip with audio. Use image IDs from magi2_upload_image, magi2_list_references, or the Magi-2 Page. Address each image as <Figure 1>, <Figure 2>, etc. Use 540p to preview or 1080p for Preview + Refiner. Poll magi2_job_status with the returned job_id. Do not retry automatically on timeouts.', {
       prompt: z.string().trim().min(1).max(8000),
       resolution: z.enum(['540p', '1080p']).default('1080p'),
