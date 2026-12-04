@@ -6,16 +6,12 @@ ROOT = Path(os.environ.get("KENDO_V5_ROOT", "/workspace/kendo-v5"))
 MODELS = ROOT / "models"
 H3 = "Comfy-Org/MiniMax-H3/resolve/4b53a35191437de05370da548e59aeabe2a5a09a"
 EROS = "TenStrip/10Eros-Max/resolve/e2411fbe43e7a4629e271aba9aad68fe3a5c0137"
-SR = "PedroMarinhoDev/Kandinsky-SR-ComfyUI/resolve/53fcfe9ef88b3ded2e7dc8af6b4f86184abd0786"
+H3_UPSCALE = "LBH-123-AI/Minimax_h3_latent_Upscaler/resolve/85a0187096046badc0a71ab6bd6be182ab06c0f4"
 EROS_MODEL = "10Eros_Max_8stepTurbo_v1.0_hybrid-int8_HQ.safetensors"
 AUDIO = "minimax_h3_audio_vae_fp32.safetensors"
-TURBO = "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors"
 CLIP_044 = "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
 VAE_044 = "minimax_h3_video_vae_int8_convrot.safetensors"
-DIT = "kandinsky-sr/kandinsky6_vsr_2.0_distilled2steps_int8_convrot.safetensors"
-KVAE = "kandinsky-sr/kandinsky_kvae_3d_2.0_t4s16_bf16.safetensors"
-X2 = "kandinsky-sr/kandinsky6_sr_latent_upscaler_x2_bf16.safetensors"
-X4 = "kandinsky-sr/kandinsky6_sr_latent_upscaler_x4_bf16.safetensors"
+LATENT_UPSCALER = "minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors"
 
 
 def asset(folder, name, repository, size, root_file=False):
@@ -28,11 +24,9 @@ FILES = [
     asset("text_encoders", CLIP_044, H3, 15687142551),
     asset("vae", VAE_044, H3, 2811065184),
     asset("vae", AUDIO, H3, 605254808),
-    asset("loras", TURBO, H3, 1956193000),
-    asset("diffusion_models", DIT, SR, 1956649720),
-    asset("vae", KVAE, SR, 3477800630),
-    asset("latent_upscale_models", X2, SR, 1525535752),
-    asset("latent_upscale_models", X4, SR, 2887738800),
+    (f"latent_upscale_models/{LATENT_UPSCALER}",
+     f"https://huggingface.co/{H3_UPSCALE}/minimax_h3_latent_upscaler_3d_conv_v1/{LATENT_UPSCALER}",
+     690592992),
 ]
 
 

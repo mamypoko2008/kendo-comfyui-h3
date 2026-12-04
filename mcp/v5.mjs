@@ -28,7 +28,7 @@ export function createV5Mcp(code, page, origin) {
     if (incoming.length !== path.length || !timingSafeEqual(incoming, path)) { res.writeHead(404).end(); return; }
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
     if (Number(req.headers['content-length']) > MAX_BASE64 + 65536) { res.writeHead(413).end(); return; }
-    const server = new McpServer({ name: 'Kendo H3 V5', version: '5.0.0-beta.3' });
+    const server = new McpServer({ name: 'Kendo H3 V5', version: '5.0.0-beta.4' });
     function tool(name, description, inputSchema, handle) {
       server.registerTool(name, { description, inputSchema }, async params => {
         try {
@@ -40,8 +40,8 @@ export function createV5Mcp(code, page, origin) {
       });
     }
     const seed = z.number().int().min(0).max(0xffffffff).optional();
-    tool('kendo_v5_status', 'Check model downloads and the ComfyUI queue.', {}, () => request('status'));
-    tool('kendo_v5_list_videos', 'List draft and upscaled clips with URLs.', {}, () => request('files'));
+    tool('kendo_v5_status', 'Check GPU, Sage Global, model downloads and the ComfyUI queue.', {}, () => request('status'));
+    tool('kendo_v5_list_videos', 'List clips with URLs and can_upscale, which indicates saved H3 latents.', {}, () => request('files'));
     tool('kendo_v5_upload_image', 'Upload a local PNG, JPEG or WebP (up to 12 MB). Read the file on the client and send its base64 bytes. Pass the returned image ID to kendo_v5_generate.', {
       base64: z.string().min(4).max(MAX_BASE64),
     }, ({base64}) => {
@@ -61,7 +61,7 @@ export function createV5Mcp(code, page, origin) {
       steps: z.number().int().min(1).max(30).optional(),
       seed,
     }, params => request('generate', params));
-    tool('kendo_v5_upscale', 'Queue Kandinsky Video SR 2x on a saved draft. Keeps its soundtrack. Use the source name from kendo_v5_list_videos.', {
+    tool('kendo_v5_upscale', 'Queue H3 Latent Upscale 1.5x with refinement. Keeps the original audio latent and uses the draft seed by default. Pick a draft with can_upscale=true from kendo_v5_list_videos.', {
       source: z.string().regex(/^Draft_[a-f0-9]{16}_\d+_?\.mp4$/), seed,
     }, params => request('upscale', params));
     tool('kendo_v5_job_status', 'Get state and output clips for a submitted draft or upscale job.', {job_id: z.uuid()},

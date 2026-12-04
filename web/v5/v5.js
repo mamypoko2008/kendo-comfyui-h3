@@ -54,7 +54,7 @@ function renderImages() {
 function updateButtons() {
   generate.disabled = !ready || busy || !images.length || images.some(image => !image.name)
     || jobs.has("generate");
-  upscale.disabled = !ready || busy || selected?.kind !== "draft" || jobs.has("upscale");
+  upscale.disabled = !ready || busy || !selected?.can_upscale || jobs.has("upscale");
 }
 
 get("images").addEventListener("change", async event => {
@@ -104,9 +104,13 @@ document.querySelector(".connection").addEventListener("toggle", async event => 
 
 function showVideo(clip) {
   if (selected?.name !== clip.name) {
-    selected = clip;
     get("video").src = clip.url;
+    if (!jobs.has("upscale")) {
+      get("upscale-status").textContent = clip.kind === "draft" && !clip.can_upscale
+        ? "คลิปนี้ไม่มี latent ต้นฉบับ" : "";
+    }
   }
+  selected = clip;
   get("video").hidden = false;
   get("empty").hidden = true;
   get("actions").hidden = false;
@@ -119,19 +123,20 @@ function showVideo(clip) {
 
 async function refreshFiles() {
   const { videos } = await api("files");
-  const names = videos.map(video => video.name).join("|");
+  const names = videos.map(video => video.name + ":" + video.can_upscale).join("|");
   if (names === signature) return;
   signature = names;
   get("files").replaceChildren(...videos.map(clip => {
     const item = document.createElement("button");
     item.type = "button";
     item.dataset.name = clip.name;
-    item.textContent = (clip.kind === "draft" ? "ต้นฉบับ" : "อัปสเกล 2×") + " · " + clip.name;
+    item.textContent = (clip.kind === "draft" ? "ต้นฉบับ" : "อัปสเกล") + " · " + clip.name;
     item.setAttribute("aria-pressed", selected?.name === clip.name);
     item.onclick = () => showVideo(clip);
     return item;
   }));
-  if (!selected && videos[0]) showVideo(videos[0]);
+  const current = videos.find(clip => clip.name === selected?.name);
+  if (current || (!selected && videos[0])) showVideo(current || videos[0]);
 }
 
 async function send(route, body, feedback) {
@@ -167,6 +172,10 @@ async function refresh() {
     ready = state.ready;
     get("status").textContent = ready ? "พร้อมใช้งาน" : "กำลังเตรียมระบบ";
     get("status").dataset.ready = ready;
+    const attention = get("attention");
+    attention.hidden = !state.attention || state.active === null;
+    attention.textContent = [state.gpu?.name, state.attention].filter(Boolean).join(" · ");
+    attention.title = state.sage?.reason || "";
     get("comfy").href = state.comfy_url;
     get("comfy").hidden = state.active === null;
     get("queue").textContent = state.active === null ? "รอ ComfyUI" : `กำลังรัน ${state.active} · รอ ${state.pending}`;
@@ -184,6 +193,7 @@ async function refresh() {
   } catch {
     ready = false;
     get("status").textContent = "กำลังเชื่อมต่อใหม่";
+    get("attention").hidden = true;
   } finally {
     updateButtons();
     setTimeout(refresh, 5000);

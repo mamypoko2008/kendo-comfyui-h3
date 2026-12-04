@@ -1,5 +1,24 @@
 FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:v5.0.0-beta.2@sha256:1e302029a275d0132d569cdfb7f2419c07fc8c0b39c30e00b1a09fc8e04ad504
+ENV KENDO_IMAGE_VERSION=5.0.0-beta.4 KENDO_MODEL_PROFILE=10eros KENDO_ENABLE_SAGE=1
+ARG H3_UPSCALER_COMMIT=40316cf008b2fd8663263270669eb4da23f89d2c
+WORKDIR /opt/magi2/ComfyUI
+RUN set -eu; \
+    mkdir -p custom_nodes/kendo-v5-latent-upscaler; \
+    curl -fsSL --retry 3 "https://codeload.github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler/tar.gz/${H3_UPSCALER_COMMIT}" -o /tmp/kendo-v5-latent.tar.gz; \
+    tar -xzf /tmp/kendo-v5-latent.tar.gz -C custom_nodes/kendo-v5-latent-upscaler --strip-components=1; \
+    rm /tmp/kendo-v5-latent.tar.gz
 COPY mcp/v5.mjs mcp/reference-url.mjs /opt/kendo-mcp/
-COPY scripts/v5_page.py scripts/v5_workflows.py scripts/v5_models.py /opt/kendo-v5/
+COPY scripts/v5_entrypoint.sh scripts/detect_runpod_runtime.py scripts/v5_page.py scripts/v5_workflows.py scripts/v5_models.py /opt/kendo-v5/
 COPY scripts/v5_models.py /opt/kendo-v5/magi2_manifest.py
 COPY web/v5/ /opt/kendo-v5/web/
+COPY scripts/v5_smoke.py /tmp/v5_smoke.py
+RUN set -eu; \
+    python=/opt/magi2/venv/bin/python; \
+    "$python" -c 'from sageattention import sageattn; assert callable(sageattn)'; \
+    mkdir -p /tmp/kendo-v5-cpu/models /tmp/kendo-v5-cpu/user; \
+    "$python" main.py --cpu --disable-auto-launch --listen 127.0.0.1 --port 48188 \
+      --models-directory /tmp/kendo-v5-cpu/models --user-directory /tmp/kendo-v5-cpu/user \
+      --disable-all-custom-nodes --whitelist-custom-nodes kendo-v5-t8 kendo-v5-latent-upscaler \
+      > /tmp/kendo-v5-cpu/comfy.log 2>&1 & \
+    pid=$!; trap 'kill "$pid" 2>/dev/null || true' EXIT; \
+    PYTHONPATH=/opt/kendo-v5 "$python" /tmp/v5_smoke.py || { cat /tmp/kendo-v5-cpu/comfy.log; exit 1; }

@@ -15,7 +15,8 @@ import v5_workflows as flows
 OUTPUT = ROOT / "output" / "KendoV5"
 NAME = re.compile(r"(?:Draft|Upscale)_[0-9a-f]{16}_[0-9]+_?\.mp4")
 PREFIX = re.compile(r"KendoV5/((?:Draft|Upscale)_[0-9a-f]{16})")
-SOURCE = re.compile(r"Draft_[0-9a-f]{16}_[0-9]+_?\.mp4")
+SOURCE = re.compile(r"(Draft_[0-9a-f]{16})_[0-9]+_?\.mp4")
+DRAFTS = ROOT / "draft-recipes"
 CODE = ROOT / "mcp-code"
 SIZES = {"0.4": (864, 480), "0.7": (1152, 640), "1": (1376, 768)}
 PAGE = shared.base.LISTEN_PORT
@@ -27,11 +28,39 @@ def public_origin(port):
     return f"https://{POD}-{port}.proxy.runpod.net" if POD else f"http://127.0.0.1:{port}"
 
 
+def draft_assets(stem):
+    return (DRAFTS / (stem + ".json"),
+            OUTPUT / (stem + "_video_00001_.latent"),
+            OUTPUT / (stem + "_audio_00001_.latent"))
+
+
+def regular_file(path):
+    return path.is_file() and not path.is_symlink()
+
+
+def can_upscale(name):
+    match = SOURCE.fullmatch(name)
+    return bool(match and all(regular_file(path) for path in draft_assets(match[1])))
+
+
+def expose_latent(source):
+    # Core LoadLatent only lists files in the input directory.
+    target = ROOT / "input" / source.name
+    try:
+        os.link(source, target)
+    except FileExistsError:
+        pass
+    if target.is_symlink() or not source.samefile(target):
+        raise ValueError("ไฟล์ latent ใน input ไม่ตรงกับคลิปที่เลือก")
+    return target.name
+
+
 def files(prefix=None):
     matches = OUTPUT.glob(f"{prefix}_*.mp4" if prefix else "*.mp4")
     return sorted(
         ({"name": path.name, "url": "/api/v5/video?" + urlencode({"file": path.name}),
-          "kind": "draft" if SOURCE.fullmatch(path.name) else "upscale", "edited": path.stat().st_mtime}
+          "kind": "draft" if SOURCE.fullmatch(path.name) else "upscale",
+          "can_upscale": can_upscale(path.name), "edited": path.stat().st_mtime}
          for path in matches if NAME.fullmatch(path.name) and path.is_file() and not path.is_symlink()),
         key=lambda item: item["edited"], reverse=True,
     )[:100]
@@ -40,6 +69,13 @@ def files(prefix=None):
 def status():
     state = progress()
     state.update(ready=False, active=None, pending=None, comfy_url=public_origin(8188))
+    runtime_path = Path(os.environ.get("KENDO_RUNTIME_FILE", str(ROOT / "v5-runtime.json")))
+    try:
+        runtime = json.loads(runtime_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        runtime = {}
+    state.update(attention=runtime.get("attention", "Native · FALLBACK"),
+                 gpu=runtime.get("gpu"), sage=runtime.get("sage"))
     error = ROOT / "download-error.txt"
     if error.is_file():
         state["error"] = error.read_text(encoding="utf-8")[:600]
@@ -54,27 +90,26 @@ def status():
 
 def submit(data, upscale=False):
     seed = data.get("seed")
-    if seed is None:
-        seed = 42 if upscale else secrets.randbits(32)
-    if type(seed) is not int or not 0 <= seed < 2**32:
+    if seed is not None and (type(seed) is not int or not 0 <= seed < 2**32):
         raise ValueError("Seed ต้องเป็นจำนวนเต็ม 0–4294967295")
     if upscale:
         name = data.get("source")
-        if not isinstance(name, str) or not SOURCE.fullmatch(name):
+        match = SOURCE.fullmatch(name) if isinstance(name, str) else None
+        if not match:
             raise ValueError("เลือกคลิปต้นฉบับจากแกลเลอรี V5")
-        source = OUTPUT / name
-        if not source.is_file() or source.is_symlink():
+        if not regular_file(OUTPUT / name):
             raise ValueError("ไม่พบคลิปต้นฉบับ")
-        target = ROOT / "input" / name
-        # A hard link exposes the verified output to core LoadVideo without copying.
-        if not target.exists():
-            try:
-                os.link(source, target)
-            except FileExistsError:
-                pass
-        if target.is_symlink() or not source.samefile(target):
-            raise ValueError("ไฟล์ต้นฉบับสำหรับอัปสเกลไม่ตรงกับแกลเลอรี")
-        graph = flows.upscale(name, "KendoV5/Upscale_" + secrets.token_hex(8), seed)
+        if not can_upscale(name):
+            raise ValueError("คลิปนี้ไม่มี latent ต้นฉบับ ให้สร้างคลิปใหม่จาก V5 รุ่นนี้ก่อน")
+        recipe_file, video_latent, audio_latent = draft_assets(match[1])
+        recipe = json.loads(recipe_file.read_text(encoding="utf-8"))
+        if seed is None:
+            seed = recipe["seed"]
+        for ref in recipe["images"]:
+            if not shared.REFERENCE_NAME.fullmatch(ref) or not regular_file(ROOT / "input" / ref):
+                raise ValueError("ไม่พบภาพอ้างอิงต้นฉบับสำหรับ Refine")
+        graph = flows.upscale(recipe, expose_latent(video_latent), expose_latent(audio_latent),
+                              "KendoV5/Upscale_" + secrets.token_hex(8), seed)
     else:
         prompt = data.get("prompt")
         refs = data.get("images", [])
@@ -107,8 +142,14 @@ def submit(data, upscale=False):
             width, height = height, width
         elif ratio == "1:1":
             width = height = round((float(size) * 1e6)**0.5 / 32) * 32
-        graph = flows.generate(prompt.strip(), refs, duration, width, height, steps, seed,
-                               "KendoV5/Draft_" + secrets.token_hex(8))
+        seed = secrets.randbits(32) if seed is None else seed
+        stem = "Draft_" + secrets.token_hex(8)
+        prompt = prompt.strip()
+        graph = flows.generate(prompt, refs, duration, width, height, steps, seed, "KendoV5/" + stem)
+        DRAFTS.mkdir(exist_ok=True)
+        with (DRAFTS / (stem + ".json")).open("x", encoding="utf-8") as recipe:
+            json.dump(dict(prompt=prompt, images=refs, duration=duration, width=width, height=height, seed=seed),
+                      recipe, ensure_ascii=False)
     result = shared.comfy("/prompt", {"prompt": graph}, timeout=30)
     return {"job_id": result["prompt_id"], "seed": seed}
 

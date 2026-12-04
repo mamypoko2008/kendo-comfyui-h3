@@ -1,6 +1,6 @@
 {
-  "name": "Kendo-ComfyUI-H3 V5 beta.3",
-  "image": "ghcr.io/mamypoko2008/kendo-comfyui-h3:v5.0.0-beta.3",
+  "name": "Kendo-ComfyUI-H3 V5 beta.4",
+  "image": "ghcr.io/mamypoko2008/kendo-comfyui-h3:v5.0.0-beta.4",
   "category": "NVIDIA",
   "disk": 50,
   "mounts": {"persistent": {"size": 180, "path": "/workspace"}},

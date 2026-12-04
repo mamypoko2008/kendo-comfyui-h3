@@ -35,9 +35,16 @@ def gpu_details():
     return result
 
 
-def sage_import():
+def sage_import(verify_kernel=False):
     try:
         import sageattention
+        if verify_kernel:
+            import torch
+            query = torch.randn((1, 2, 128, 128), device='cuda', dtype=torch.bfloat16)
+            output = sageattention.sageattn(query, query, query, tensor_layout='HND',
+                                            is_causal=False, smooth_k=False)
+            if output.shape != query.shape or not torch.isfinite(output).all().item():
+                raise RuntimeError('SageAttention returned invalid output')
         return True, getattr(sageattention, '__version__', None) or 'installed', None
     except Exception as error:
         return False, None, f'{type(error).__name__}: {error}'
@@ -55,8 +62,9 @@ def configure_args(active):
 def main():
     gpu = gpu_details()
     requested = os.environ.get('KENDO_ENABLE_SAGE', '1') == '1'
-    available, version, error = sage_import()
     compatible = gpu.get('compute_capability') == '12.0'
+    verify_kernel = requested and compatible and os.environ.get('KENDO_SAGE_VERIFY_KERNEL') == '1'
+    available, version, error = sage_import(verify_kernel)
     active = requested and available and compatible
     configure_args(active)
     reason = None

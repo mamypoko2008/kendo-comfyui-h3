@@ -1,15 +1,16 @@
 FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:magi-2-v1.3@sha256:4a6be56b271c600ccf9e47ac228f2e6b60943ac8a057e78e50afdfc93ed43da2
-ENV KENDO_PAGE_ROOT=/opt/kendo-v5/web KENDO_V5_ROOT=/workspace/kendo-v5
+ENV KENDO_PAGE_ROOT=/opt/kendo-v5/web KENDO_V5_ROOT=/workspace/kendo-v5 \
+    KENDO_IMAGE_VERSION=5.0.0-beta.4 KENDO_MODEL_PROFILE=10eros KENDO_ENABLE_SAGE=1
 WORKDIR /opt/magi2/ComfyUI
 RUN set -eu; \
-    for spec in 'T8mars/comfyui-minimax-h3-audio-T8 2820d285ce2b563008715a4a04b8b000727f3de7 kendo-v5-t8' 'PedroMarinhoDev/ComfyUI-KandinskySR a5ab693585df5d53686057f3edf5aae8bcbe66a1 kendo-v5-kandinsky'; do \
+    for spec in 'T8mars/comfyui-minimax-h3-audio-T8 2820d285ce2b563008715a4a04b8b000727f3de7 kendo-v5-t8' 'LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler 40316cf008b2fd8663263270669eb4da23f89d2c kendo-v5-latent-upscaler'; do \
       set -- $spec; \
       mkdir -p "custom_nodes/$3"; \
       curl -fsSL --retry 3 "https://codeload.github.com/$1/tar.gz/$2" -o /tmp/kendo-v5-node.tar.gz; \
       tar -xzf /tmp/kendo-v5-node.tar.gz -C "custom_nodes/$3" --strip-components=1; \
     done; \
     rm /tmp/kendo-v5-node.tar.gz
-COPY scripts/v5_entrypoint.sh scripts/v5_models.py scripts/v5_workflows.py scripts/v5_page.py /opt/kendo-v5/
+COPY scripts/v5_entrypoint.sh scripts/detect_runpod_runtime.py scripts/v5_models.py scripts/v5_workflows.py scripts/v5_page.py /opt/kendo-v5/
 COPY scripts/magi2_page.py scripts/page_server.py /opt/kendo-v5/
 COPY scripts/v5_models.py /opt/kendo-v5/magi2_manifest.py
 COPY scripts/magi2_download.py /opt/kendo-v5/download.py
@@ -18,11 +19,12 @@ COPY mcp/v5.mjs mcp/reference-url.mjs /opt/kendo-mcp/
 COPY web/magi2/studio.css /opt/kendo-v5/web/
 COPY web/v5/ /opt/kendo-v5/web/
 RUN set -eu; \
+    /opt/magi2/venv/bin/python -c 'from sageattention import sageattn; assert callable(sageattn)'; \
     cp /opt/kendo-v5/page_server.py /opt/kendo-v5/page_server_base.py; \
     mkdir -p /tmp/kendo-v5-cpu/models /tmp/kendo-v5-cpu/user; \
     /opt/magi2/venv/bin/python main.py --cpu --disable-auto-launch --listen 127.0.0.1 --port 48188 \
       --models-directory /tmp/kendo-v5-cpu/models --user-directory /tmp/kendo-v5-cpu/user \
-      --disable-all-custom-nodes --whitelist-custom-nodes kendo-v5-t8 kendo-v5-kandinsky \
+      --disable-all-custom-nodes --whitelist-custom-nodes kendo-v5-t8 kendo-v5-latent-upscaler \
       > /tmp/kendo-v5-cpu/comfy.log 2>&1 & \
     pid=$!; trap 'kill "$pid" 2>/dev/null || true' EXIT; \
     PYTHONPATH=/opt/kendo-v5 /opt/magi2/venv/bin/python /tmp/v5_smoke.py || { cat /tmp/kendo-v5-cpu/comfy.log; exit 1; }

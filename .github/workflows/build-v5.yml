@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          python -m py_compile scripts/v5_*.py
+          python -m py_compile scripts/v5_*.py scripts/detect_runpod_runtime.py
           bash -n scripts/v5_entrypoint.sh
           node --check web/v5/v5.js
           node --check mcp/v5.mjs
@@ -28,5 +28,5 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/kendo-comfyui-h3:v5.0.0-beta.3
+          tags: ghcr.io/${{ github.repository_owner }}/kendo-comfyui-h3:v5.0.0-beta.4
           labels: org.opencontainers.image.revision=${{ github.sha }}

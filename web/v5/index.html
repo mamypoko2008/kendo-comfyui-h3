@@ -6,12 +6,12 @@
   <title>Kendo H3 V5</title>
   <link rel="stylesheet" href="/studio.css">
   <link rel="stylesheet" href="/v5.css">
-  <script src="/v5.js?v=5.0.0-beta.3" defer></script>
+  <script src="/v5.js?v=5.0.0-beta.4" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><span class="brand-icon" aria-hidden="true">K</span><b>Kendo Studio</b></div>
-    <div class="top-actions"><span id="status" role="status">กำลังเชื่อมต่อ</span><a id="comfy" target="_blank" rel="noopener" hidden>ComfyUI ↗</a></div>
+    <div class="top-actions"><span id="attention" hidden></span><span id="status" role="status">กำลังเชื่อมต่อ</span><a id="comfy" target="_blank" rel="noopener" hidden>ComfyUI ↗</a></div>
   </header>
   <main>
     <section class="intro">
@@ -53,7 +53,7 @@
         <div class="player"><video id="video" controls playsinline preload="metadata" hidden></video><p id="empty">ผลลัพธ์จะแสดงที่นี่</p></div>
         <div id="actions" class="section-line clip-actions" hidden>
           <a id="download" download>ดาวน์โหลด MP4</a>
-          <button id="upscale" class="primary" type="button">อัปสเกล 2× ด้วย Kandinsky</button>
+          <button id="upscale" class="primary" type="button">Latent Upscale 1.5×</button>
         </div>
         <p id="upscale-status" class="feedback" role="status"></p>
         <div id="files" class="files" aria-label="คลิปที่บันทึกไว้"></div>

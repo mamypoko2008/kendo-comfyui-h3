@@ -19,7 +19,8 @@ def metadata():
 nodes = metadata()
 graphs = [
     workflows.generate("test", ["image.png"], 5, 768, 1376, 8, 42, "test"),
-    workflows.upscale("source.mp4", "test", 42),
+    workflows.upscale(dict(prompt="test", images=["image.png"], duration=5, width=768, height=1376),
+                      "video.latent", "audio.latent", "test", 42),
 ]
 for graph in graphs:
     for node in graph.values():
