@@ -1,0 +1,19 @@
+.player {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: auto;
+}
+
+.player:has(video[hidden]) {
+  aspect-ratio: 16 / 9;
+}
+
+.player video {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  max-width: 100%;
+  max-height: min(72vh, 44rem);
+  object-fit: contain;
+}

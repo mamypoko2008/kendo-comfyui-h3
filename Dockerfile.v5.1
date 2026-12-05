@@ -1,0 +1,8 @@
+FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:v5.0.0-beta.3@sha256:48d9a41cb3882caa6f84552590ab8b7a2d7b5e6a4ed85b9f483b530cab04de15
+
+COPY web/v5.1/player.css /opt/kendo-v5/web/player.css
+RUN set -eu; \
+    site=/opt/kendo-v5/web/index.html; \
+    grep -Fq 'href="/v5.css"' "$site"; \
+    sed -i '/href="\/v5\.css"/a\  <link rel="stylesheet" href="/player.css?v=5.1.1">' "$site"; \
+    grep -Fq 'href="/player.css?v=5.1.1"' "$site"
