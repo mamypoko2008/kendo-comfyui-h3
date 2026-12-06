@@ -24,7 +24,7 @@ page=$!
 mcp=$!
 cd /opt/magi2/ComfyUI
 "$python" main.py --listen 0.0.0.0 --port 8188 --disable-auto-launch --disable-all-custom-nodes \
-  --whitelist-custom-nodes kendo-v5-t8 kendo-v5-latent-upscaler \
+  --whitelist-custom-nodes kendo-v5-t8 "${KENDO_V5_UPSCALE_NODE:-kendo-v5-latent-upscaler}" \
   --models-directory "$root/models" --user-directory "$root/user" --input-directory "$root/input" \
   --output-directory "$root/output" --temp-directory "$root/temp" "${sage_args[@]}" &
 comfy=$!

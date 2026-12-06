@@ -1,0 +1,249 @@
+--- a/kendo-v5/v5_page.py
++++ b/kendo-v5/v5_page.py
+@@ -17,7 +17,8 @@
+ PREFIX = re.compile(r"KendoV5/((?:Draft|Upscale)_[0-9a-f]{16})")
+ SOURCE = re.compile(r"Draft_[0-9a-f]{16}_[0-9]+_?\.mp4")
+ CODE = ROOT / "mcp-code"
+-SIZES = {"0.4": (864, 480), "0.7": (1152, 640), "1": (1376, 768)}
++SIZES = {"0.4": (864, 480), "0.7": (1152, 640), "1": (1376, 768),
++         "1.2": (1504, 832), "1.5": (1632, 928), "2": (1920, 1088)}
+ PAGE = shared.base.LISTEN_PORT
+ MCP = int(os.environ.get("KENDO_MCP_PORT", "3001"))
+ POD = os.environ.get("RUNPOD_POD_ID")
+@@ -37,22 +38,40 @@
+     )[:100]
+ 
+ 
++def queue_jobs(queue):
++    jobs = []
++    for key, state in (("queue_running", "running"), ("queue_pending", "queued")):
++        for position, item in enumerate(sorted(queue[key], key=lambda entry: entry[0]), start=1):
++            extra = item[3]
++            jobs.append({"job_id": item[1], "state": state,
++                         "source": extra.get("kendo_v51_source", "comfy"),
++                         "kind": extra.get("kendo_v51_kind", "other"),
++                         "position": position if state == "queued" else None})
++    return jobs
++
++
+ def status():
+     state = progress()
+     state.update(ready=False, active=None, pending=None, comfy_url=public_origin(8188))
++    try:
++        runtime = json.loads(Path(os.environ["KENDO_RUNTIME_FILE"]).read_text(encoding="utf-8"))
++    except (OSError, ValueError, KeyError):
++        runtime = {}
++    state.update(attention=runtime.get("attention", "Native · FALLBACK"),
++                 gpu=runtime.get("gpu"), sage=runtime.get("sage"), jobs=[])
+     error = ROOT / "download-error.txt"
+     if error.is_file():
+         state["error"] = error.read_text(encoding="utf-8")[:600]
+     try:
+         queue = shared.comfy("/queue")
+-        state.update(active=len(queue["queue_running"]), pending=len(queue["queue_pending"]))
++        state.update(active=len(queue["queue_running"]), pending=len(queue["queue_pending"]), jobs=queue_jobs(queue))
+     except (OSError, ValueError, KeyError):
+         return state
+     state["ready"] = state["files_ready"] == state["files_total"]
+     return state
+ 
+ 
+-def submit(data, upscale=False):
++def submit(data, upscale=False, submitted_by="page"):
+     seed = data.get("seed")
+     if seed is None:
+         seed = 42 if upscale else secrets.randbits(32)
+@@ -80,7 +99,9 @@
+         refs = data.get("images", [])
+         duration = data.get("duration", 5)
+         steps = data.get("steps")
+-        size = str(data.get("megapixels", 1))
++        size = str(data.get("megapixels", "0.7"))
++        if size in ("1.0", "2.0"):
++            size = size[0]
+         ratio = data.get("ratio", "9:16")
+         if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 8000:
+             raise ValueError("กรอก Prompt ความยาว 1–8,000 ตัวอักษร")
+@@ -109,7 +130,8 @@
+             width = height = round((float(size) * 1e6)**0.5 / 32) * 32
+         graph = flows.generate(prompt.strip(), refs, duration, width, height, steps, seed,
+                                "KendoV5/Draft_" + secrets.token_hex(8))
+-    result = shared.comfy("/prompt", {"prompt": graph}, timeout=30)
++    extra = {"kendo_v51_source": submitted_by, "kendo_v51_kind": "upscale" if upscale else "generate"}
++    result = shared.comfy("/prompt", {"prompt": graph, "extra_data": extra}, timeout=30)
+     return {"job_id": result["prompt_id"], "seed": seed}
+ 
+ 
+@@ -184,7 +206,8 @@
+                 raise ValueError("คำขอไม่ถูกต้อง")
+             if not status()["ready"]:
+                 return self.send_json(503, {"error": "รอ ComfyUI และไฟล์โมเดลให้พร้อมก่อน"})
+-            return self.send_json(200, submit(data, route.endswith("/upscale")))
++            submitted_by = "mcp" if self.headers.get("X-Kendo-Source") == "mcp" else "page"
++            return self.send_json(200, submit(data, route.endswith("/upscale"), submitted_by))
+         except ValueError as error:
+             return self.send_json(400, {"error": str(error)})
+         except (OSError, KeyError):
+--- a/kendo-v5/web/index.html
++++ b/kendo-v5/web/index.html
+@@ -6,12 +6,12 @@
+   <title>Kendo H3 V5</title>
+   <link rel="stylesheet" href="/studio.css">
+   <link rel="stylesheet" href="/v5.css">
+-  <script src="/v5.js?v=5.0.0-beta.3" defer></script>
++  <script src="/v5.js?v=5.1.2" defer></script>
+ </head>
+ <body>
+   <header class="topbar">
+     <div class="brand"><span class="brand-icon" aria-hidden="true">K</span><b>Kendo Studio</b></div>
+-    <div class="top-actions"><span id="status" role="status">กำลังเชื่อมต่อ</span><a id="comfy" target="_blank" rel="noopener" hidden>ComfyUI ↗</a></div>
++    <div class="top-actions"><span id="attention" hidden></span><span id="status" role="status">กำลังเชื่อมต่อ</span><a id="comfy" target="_blank" rel="noopener" hidden>ComfyUI ↗</a></div>
+   </header>
+   <main>
+     <section class="intro">
+@@ -34,17 +34,21 @@
+           <label>วินาที <input id="duration" type="number" min="5" max="15" step="0.5" value="5" required></label>
+           <label>Steps <input id="steps" type="number" min="1" max="30" value="8" required></label>
+           <label>สัดส่วน <select id="ratio"><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
+-          <label>ความละเอียด <select id="mp"><option value="0.4">Draft · 0.4 MP</option><option value="0.7">0.7 MP</option><option value="1" selected>1 MP</option></select></label>
++          <label>ความละเอียด <select id="mp"><option value="0.4">Draft · 0.4 MP</option><option value="0.7" selected>0.7 MP</option><option value="1">1 MP</option><option value="1.2">1.2 MP</option><option value="1.5">1.5 MP</option><option value="2">2 MP</option></select></label>
+         </div>
+         <details>
+           <summary>ตั้งค่า Seed</summary>
+           <input id="seed" type="number" min="0" max="4294967295" placeholder="สุ่มอัตโนมัติ" aria-label="Seed">
+         </details>
+-        <button id="generate" type="submit" disabled>สร้างคลิป</button>
++        <button id="generate" type="submit" disabled>เพิ่มคลิปเข้าคิว</button>
+         <p id="generation-status" class="feedback" role="status"></p>
+       </form>
+       <section class="panel">
+         <div class="section-line"><h2>คลิปของฉัน</h2><span id="queue" class="queue">กำลังอ่านคิว</span></div>
++        <details open>
++          <summary>คิวงานจากหน้าเว็บและ MCP</summary>
++          <ol id="queue-jobs" hidden></ol>
++        </details>
+         <details class="connection">
+           <summary>เชื่อมต่อ Claude ด้วย MCP</summary>
+           <div class="connection-field"><input id="mcp" readonly aria-label="MCP URL"><button id="copy-mcp" type="button" disabled>คัดลอก URL</button></div>
+--- a/kendo-v5/web/v5.js
++++ b/kendo-v5/web/v5.js
+@@ -52,9 +52,8 @@
+ }
+ 
+ function updateButtons() {
+-  generate.disabled = !ready || busy || !images.length || images.some(image => !image.name)
+-    || jobs.has("generate");
+-  upscale.disabled = !ready || busy || selected?.kind !== "draft" || jobs.has("upscale");
++  generate.disabled = !ready || busy || !images.length || images.some(image => !image.name);
++  upscale.disabled = !ready || busy || selected?.kind !== "draft";
+ }
+ 
+ get("images").addEventListener("change", async event => {
+@@ -139,7 +138,7 @@
+   updateButtons();
+   try {
+     const job = await api(route, body);
+-    jobs.set(route, { job, feedback });
++    jobs.set(job.job_id, { feedback, expires: Date.now() + 60_000 });
+     feedback.textContent = "เข้าคิวแล้ว · Seed " + job.seed;
+   } catch (error) {
+     feedback.textContent = error.message;
+@@ -161,29 +160,54 @@
+   if (!upscale.disabled) void send("upscale", { source: selected.name }, get("upscale-status"));
+ };
+ 
++function renderQueue(jobs) {
++  const sourceLabels = { page: "หน้าเว็บ", mcp: "MCP", comfy: "ComfyUI" };
++  const kindLabels = { generate: "สร้างคลิป", upscale: "อัปสเกล", other: "งาน ComfyUI" };
++  const rows = jobs.map(job => {
++    const row = document.createElement("li");
++    const state = job.state === "running" ? "กำลังรัน" : "รอคิว " + job.position;
++    row.textContent = [state, sourceLabels[job.source] || sourceLabels.comfy,
++      kindLabels[job.kind] || kindLabels.other, job.job_id.slice(0, 8)].join(" · ");
++    return row;
++  });
++  get("queue-jobs").replaceChildren(...rows);
++  get("queue-jobs").hidden = rows.length === 0;
++}
++
+ async function refresh() {
+   try {
+     const state = await api("status");
+     ready = state.ready;
+     get("status").textContent = ready ? "พร้อมใช้งาน" : "กำลังเตรียมระบบ";
+     get("status").dataset.ready = ready;
++    const attention = get("attention");
++    attention.hidden = state.active === null;
++    attention.textContent = [state.gpu?.name, state.attention].filter(Boolean).join(" · ");
++    attention.title = state.sage?.reason || "";
+     get("comfy").href = state.comfy_url;
+     get("comfy").hidden = state.active === null;
+     get("queue").textContent = state.active === null ? "รอ ComfyUI" : `กำลังรัน ${state.active} · รอ ${state.pending}`;
+     get("preparation").hidden = ready;
+     get("preparation-text").textContent = state.error || `ไฟล์โมเดล ${state.files_ready}/${state.files_total}`;
+     get("progress").value = 100 * state.downloaded_bytes / state.total_bytes;
+-    for (const [route, pending] of jobs) {
+-      const value = await api("jobs/" + pending.job.job_id);
+-      if (value.state === "done" && value.videos?.[0]) showVideo(value.videos[0]);
+-      if (["done", "error", "unknown"].includes(value.state)) jobs.delete(route);
+-      pending.feedback.textContent = ({done: "เสร็จแล้ว", error: "งานล้มเหลว ดูรายละเอียดใน ComfyUI", unknown: "ไม่พบงาน ตรวจประวัติใน ComfyUI",
+-        queued: "กำลังรอคิว", running: "กำลังประมวลผล"})[value.state];
++    renderQueue(state.jobs || []);
++    const activeIds = new Set((state.jobs || []).map(item => item.job_id));
++    for (const [id, pending] of jobs) {
++      if (activeIds.has(id)) continue;
++      const value = await api("jobs/" + id);
++      if (value.state === "done" && value.videos?.[0] && !selected) showVideo(value.videos[0]);
++      const messages = { done: "เสร็จแล้ว", error: "งานล้มเหลว ดูรายละเอียดใน ComfyUI",
++        unknown: "ไม่พบงาน ตรวจประวัติใน ComfyUI" };
++      if (messages[value.state] && (value.state !== "unknown" || Date.now() > pending.expires)) {
++        jobs.delete(id);
++        pending.feedback.textContent = messages[value.state] + " · " + id.slice(0, 8);
++      }
+     }
+     await refreshFiles();
+   } catch {
+     ready = false;
+     get("status").textContent = "กำลังเชื่อมต่อใหม่";
++    get("attention").hidden = true;
+   } finally {
+     updateButtons();
+     setTimeout(refresh, 5000);
+--- a/kendo-mcp/v5.mjs
++++ b/kendo-mcp/v5.mjs
+@@ -14,7 +14,7 @@
+     const binary = Buffer.isBuffer(data);
+     const response = await fetch(page + '/api/v5/' + route, {
+       signal: AbortSignal.timeout(35000),
+-      headers: { 'Content-Type': binary ? 'application/octet-stream' : 'application/json', 'X-Kendo-V5': '1' },
++      headers: { 'Content-Type': binary ? 'application/octet-stream' : 'application/json', 'X-Kendo-V5': '1', 'X-Kendo-Source': 'mcp' },
+       ...(data && { method: 'POST', body: binary ? data : JSON.stringify(data) }),
+     });
+     const result = await response.json();
+@@ -28,7 +28,7 @@
+     if (incoming.length !== path.length || !timingSafeEqual(incoming, path)) { res.writeHead(404).end(); return; }
+     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
+     if (Number(req.headers['content-length']) > MAX_BASE64 + 65536) { res.writeHead(413).end(); return; }
+-    const server = new McpServer({ name: 'Kendo H3 V5', version: '5.0.0-beta.3' });
++    const server = new McpServer({ name: 'Kendo H3 V5', version: '5.1.2' });
+     function tool(name, description, inputSchema, handle) {
+       server.registerTool(name, { description, inputSchema }, async params => {
+         try {
+@@ -40,7 +40,7 @@
+       });
+     }
+     const seed = z.number().int().min(0).max(0xffffffff).optional();
+-    tool('kendo_v5_status', 'Check model downloads and the ComfyUI queue.', {}, () => request('status'));
++    tool('kendo_v5_status', 'Check GPU and Sage status, model downloads, and the shared Page/MCP queue with job order and source.', {}, () => request('status'));
+     tool('kendo_v5_list_videos', 'List draft and upscaled clips with URLs.', {}, () => request('files'));
+     tool('kendo_v5_upload_image', 'Upload a local PNG, JPEG or WebP (up to 12 MB). Read the file on the client and send its base64 bytes. Pass the returned image ID to kendo_v5_generate.', {
+       base64: z.string().min(4).max(MAX_BASE64),
+@@ -56,7 +56,7 @@
+       prompt: z.string().trim().min(1).max(8000),
+       images: z.array(z.string().regex(/^magi2-reference\/[a-f0-9]{32}\.png$/)).min(1).max(9),
+       duration: z.number().min(5).max(15).default(5),
+-      megapixels: z.enum(['0.4', '0.7', '1']).default('1'),
++      megapixels: z.enum(['0.4', '0.7', '1', '1.2', '1.5', '2']).default('0.7'),
+       ratio: z.enum(['9:16', '16:9', '1:1']).default('9:16'),
+       steps: z.number().int().min(1).max(30).optional(),
+       seed,
