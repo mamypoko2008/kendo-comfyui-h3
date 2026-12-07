@@ -255,7 +255,7 @@
  });
 --- a/kendo-mcp/v5.mjs
 +++ b/kendo-mcp/v5.mjs
-@@ -14,7 +14,7 @@
+@@ -14,16 +14,18 @@
    async function request(route, data) {
      const binary = Buffer.isBuffer(data);
      const response = await fetch(page + '/api/v5/' + route, {
@@ -264,8 +264,12 @@
        headers: { 'Content-Type': binary ? 'application/octet-stream' : 'application/json', 'X-Kendo-V5': '1', 'X-Kendo-Source': 'mcp' },
        ...(data && { method: 'POST', body: binary ? data : JSON.stringify(data) }),
      });
-@@ -23,7 +23,7 @@
-     for (const item of result.videos || []) item.url = origin + item.url;
+     const result = await response.json();
+     if (!response.ok) throw Error(result.error || 'Kendo V5 request failed');
+-    for (const item of result.videos || []) item.url = origin + item.url;
++    if (route === 'files' || route.startsWith('jobs/')) {
++      for (const item of result.videos || []) item.url = origin + item.url;
++    }
      return result;
    }
 -  const localUpload = createLocalUpload(mcpOrigin, bytes => request('upload', bytes));
@@ -273,7 +277,7 @@
    return createServer(async (req, res) => {
      if (await localUpload.serve(req, res)) return;
      if (req.url === '/healthz' && req.method === 'GET') return res.end('ok');
-@@ -31,7 +31,7 @@
+@@ -31,7 +33,7 @@
      if (incoming.length !== path.length || !timingSafeEqual(incoming, path)) { res.writeHead(404).end(); return; }
      if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
      if (Number(req.headers['content-length']) > MAX_BASE64 + 65536) { res.writeHead(413).end(); return; }
@@ -282,7 +286,7 @@
      function tool(name, description, inputSchema, handle) {
        server.registerTool(name, { description, inputSchema }, async params => {
          try {
-@@ -45,8 +45,8 @@
+@@ -45,8 +47,8 @@
      const seed = z.number().int().min(0).max(0xffffffff).optional();
      tool('kendo_v5_status', 'Check GPU and Sage status, model downloads, and the shared Page/MCP queue with job order and source.', {}, () => request('status'));
      tool('kendo_v5_list_videos', 'List draft and upscaled clips with URLs.', {}, () => request('files'));
@@ -293,7 +297,7 @@
        upload_id: z.string().regex(/^[a-f0-9]{48}$/),
      }, ({ upload_id }) => localUpload.result(upload_id));
      tool('kendo_v5_upload_image', 'Upload a local PNG, JPEG or WebP (up to 12 MB). Read the file on the client and send its base64 bytes. Pass the returned image ID to kendo_v5_generate.', {
-@@ -56,12 +56,16 @@
+@@ -56,12 +58,16 @@
        if (!bytes.length || bytes.toString('base64') !== base64) throw Error('Supply plain base64 image bytes');
        return request('upload', bytes);
      });
