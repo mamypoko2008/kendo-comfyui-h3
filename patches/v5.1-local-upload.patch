@@ -1,0 +1,61 @@
+--- a/kendo-mcp/v5.mjs
++++ b/kendo-mcp/v5.mjs
+@@ -5,10 +5,11 @@
+ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+ import { z } from 'zod';
+ import { importReferenceUrls, referenceUrlInput } from './reference-url.mjs';
++import { createLocalUpload } from './v51-local-upload.mjs';
+ 
+ const MAX_BASE64 = 16 * 1024 * 1024;
+ 
+-export function createV5Mcp(code, page, origin) {
++export function createV5Mcp(code, page, origin, mcpOrigin = origin) {
+   const path = Buffer.from('/mcp/' + code);
+   async function request(route, data) {
+     const binary = Buffer.isBuffer(data);
+@@ -22,13 +23,15 @@
+     for (const item of result.videos || []) item.url = origin + item.url;
+     return result;
+   }
++  const localUpload = createLocalUpload(mcpOrigin, bytes => request('upload', bytes));
+   return createServer(async (req, res) => {
++    if (await localUpload.serve(req, res)) return;
+     if (req.url === '/healthz' && req.method === 'GET') return res.end('ok');
+     const incoming = Buffer.from(req.url || '');
+     if (incoming.length !== path.length || !timingSafeEqual(incoming, path)) { res.writeHead(404).end(); return; }
+     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
+     if (Number(req.headers['content-length']) > MAX_BASE64 + 65536) { res.writeHead(413).end(); return; }
+-    const server = new McpServer({ name: 'Kendo H3 V5', version: '5.1.2' });
++    const server = new McpServer({ name: 'Kendo H3 V5', version: '5.1.3' });
+     function tool(name, description, inputSchema, handle) {
+       server.registerTool(name, { description, inputSchema }, async params => {
+         try {
+@@ -42,6 +45,10 @@
+     const seed = z.number().int().min(0).max(0xffffffff).optional();
+     tool('kendo_v5_status', 'Check GPU and Sage status, model downloads, and the shared Page/MCP queue with job order and source.', {}, () => request('status'));
+     tool('kendo_v5_list_videos', 'List draft and upscaled clips with URLs.', {}, () => request('files'));
++    tool('kendo_v5_create_local_upload', 'When the user asks to upload a file from their computer, create a temporary direct upload target. If you have authorized local file access, send the selected file yourself using the returned multipart POST instructions. Otherwise give the user the browser fallback URL. Use a separate request for each image in the requested order.', {}, () => localUpload.create());
++    tool('kendo_v5_get_local_upload', 'Get only the image IDs received by this direct upload target or its browser fallback. Pass uploaded[].image in order to kendo_v5_generate.', {
++      upload_id: z.string().regex(/^[a-f0-9]{48}$/),
++    }, ({ upload_id }) => localUpload.result(upload_id));
+     tool('kendo_v5_upload_image', 'Upload a local PNG, JPEG or WebP (up to 12 MB). Read the file on the client and send its base64 bytes. Pass the returned image ID to kendo_v5_generate.', {
+       base64: z.string().min(4).max(MAX_BASE64),
+     }, ({base64}) => {
+@@ -52,7 +59,7 @@
+     tool('kendo_v5_list_images', 'List image IDs uploaded through the Page or MCP.', {}, () => request('images'));
+     tool('kendo_upload_from_url', 'Import public HTTPS PNG, JPEG or WebP links into V5. Pass uploaded[].image to kendo_v5_generate images in the same order.', referenceUrlInput,
+       ({ urls }) => importReferenceUrls(urls, async bytes => (await request('upload', bytes)).image));
+-    tool('kendo_v5_generate', 'Queue a 10Eros Ref2VA draft with image IDs from kendo_upload_from_url, kendo_v5_list_images, or the Page. Uses 8 steps by default.', {
++    tool('kendo_v5_generate', 'Queue a 10Eros Ref2VA draft with image IDs from kendo_v5_get_local_upload, kendo_upload_from_url, kendo_v5_list_images, or the Page. Uses 8 steps by default.', {
+       prompt: z.string().trim().min(1).max(8000),
+       images: z.array(z.string().regex(/^magi2-reference\/[a-f0-9]{32}\.png$/)).min(1).max(9),
+       duration: z.number().min(5).max(15).default(5),
+@@ -84,5 +91,7 @@
+   const port = Number(process.env.KENDO_MCP_PORT || 3001);
+   const page = 'http://127.0.0.1:' + pagePort;
+   const origin = process.env.RUNPOD_POD_ID ? `https://${process.env.RUNPOD_POD_ID}-${pagePort}.proxy.runpod.net` : page;
+-  createV5Mcp(code, page, origin).listen(port, '0.0.0.0', () => console.log('Kendo H3 V5 MCP ready'));
++  const mcpOrigin = process.env.RUNPOD_POD_ID
++    ? `https://${process.env.RUNPOD_POD_ID}-${port}.proxy.runpod.net` : `http://127.0.0.1:${port}`;
++  createV5Mcp(code, page, origin, mcpOrigin).listen(port, '0.0.0.0', () => console.log('Kendo H3 V5 MCP ready'));
+ }

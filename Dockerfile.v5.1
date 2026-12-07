@@ -1,13 +1,16 @@
 FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:v5.0.0-beta.3@sha256:48d9a41cb3882caa6f84552590ab8b7a2d7b5e6a4ed85b9f483b530cab04de15
 
-ENV KENDO_IMAGE_VERSION=5.1.2 KENDO_MODEL_PROFILE=10eros-kandinsky KENDO_ENABLE_SAGE=1 \
+ENV KENDO_IMAGE_VERSION=5.1.3 KENDO_MODEL_PROFILE=10eros-kandinsky KENDO_ENABLE_SAGE=1 \
     KENDO_V5_UPSCALE_NODE=kendo-v5-kandinsky
 COPY scripts/v5_entrypoint.sh scripts/detect_runpod_runtime.py /opt/kendo-v5/
 COPY patches/v5.1-shared-queue.patch /tmp/v5.1-shared-queue.patch
+COPY patches/v5.1-local-upload.patch /tmp/v5.1-local-upload.patch
+COPY mcp/v51-local-upload.mjs /opt/kendo-mcp/
 COPY web/v5.1/player.css /opt/kendo-v5/web/player.css
 RUN set -eu; \
     cd /opt; \
     git apply /tmp/v5.1-shared-queue.patch; \
+    git apply /tmp/v5.1-local-upload.patch; \
     site=/opt/kendo-v5/web/index.html; \
     grep -Fq 'href="/v5.css"' "$site"; \
     sed -i '/href="\/v5\.css"/a\  <link rel="stylesheet" href="/player.css?v=5.1.1">' "$site"; \
@@ -15,5 +18,6 @@ RUN set -eu; \
     bash -n /opt/kendo-v5/v5_entrypoint.sh; \
     /opt/node/bin/node --check /opt/kendo-v5/web/v5.js; \
     /opt/node/bin/node --check /opt/kendo-mcp/v5.mjs; \
+    /opt/node/bin/node --check /opt/kendo-mcp/v51-local-upload.mjs; \
     /opt/magi2/venv/bin/python -m py_compile /opt/kendo-v5/v5_page.py /opt/kendo-v5/detect_runpod_runtime.py; \
     /opt/magi2/venv/bin/python -c 'from sageattention import sageattn; assert callable(sageattn)'
