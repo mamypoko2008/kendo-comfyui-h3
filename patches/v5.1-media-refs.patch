@@ -1,0 +1,313 @@
+--- a/kendo-v5/v5_workflows.py
++++ b/kendo-v5/v5_workflows.py
+@@ -6,7 +6,7 @@
+     return {"class_type": kind, "inputs": inputs}
+ 
+ 
+-def generate(prompt, images, duration, width, height, steps, seed, prefix):
++def generate(prompt, images, duration, width, height, steps, seed, prefix, video=None, audios=(), video_audio=False):
+     graph = {
+         "model": node("UNETLoader", unet_name=models.EROS_MODEL, weight_dtype="default"),
+         "clip": node("CLIPLoader", clip_name=models.CLIP_044, type="minimax", device="default"),
+@@ -24,6 +24,16 @@
+     frames += (5 - frames) % 17
+     ref = dict(prompt=prompt, clip=["clip", 0], vae=["vae", 0], audio_vae=["audio", 0], length=frames)
+     ref.update({f"ref_images.ref_image_{i}": [f"image{i}", 0] for i in range(len(images))})
++    if video:
++        graph["ref_video"] = node("LoadVideo", file=video)
++        graph["ref_components"] = node("GetVideoComponents", video=["ref_video", 0])
++        ref["ref_videos.ref_video_0"] = ["ref_components", 0]
++        if video_audio:
++            ref["ref_video_audios.ref_video_audio_0"] = ["ref_components", 1]
++    for index, audio in enumerate(audios):
++        key = f"ref_audio{index}"
++        graph[key] = node("LoadAudio", audio=audio)
++        ref[f"ref_audios.ref_audio_{index}"] = [key, 0]
+     graph["condition"] = node("MiniMaxH3ReferenceToVideo", **ref, width=width, height=height, ref_image_size="max")
+     graph["turbo"] = node("LoraLoaderModelOnly", model=["model", 0], lora_name=models.TURBO, strength_model=1.0)
+     graph["clock"] = node("MiniMaxH3DualClockSamplerT8", model=["turbo", 0], av_latent=["condition", 1],
+--- a/kendo-v5/v5_page.py
++++ b/kendo-v5/v5_page.py
+@@ -11,6 +11,7 @@
+ import magi2_page as shared
+ from v5_models import ROOT, progress
+ import v5_workflows as flows
++from v51_media import AUDIO_NAME, MAX_MEDIA_BYTES, VIDEO_NAME, save_media, stored_media, video_has_audio
+ 
+ OUTPUT = ROOT / "output" / "KendoV5"
+ NAME = re.compile(r"(?:Draft|Upscale)_[0-9a-f]{16}_[0-9]+_?\.mp4")
+@@ -69,6 +70,14 @@
+         return state
+     state["ready"] = state["files_ready"] == state["files_total"]
+     return state
++
++
++def validate_media(name, pattern):
++    if not isinstance(name, str) or not pattern.fullmatch(name):
++        raise ValueError("ใช้รหัสไฟล์อ้างอิงที่อัปโหลดเข้า V5.1")
++    path = ROOT / "input" / name
++    if not path.is_file() or path.is_symlink():
++        raise ValueError("ไม่พบไฟล์อ้างอิงใน Pod นี้")
+ 
+ 
+ def submit(data, upscale=False, submitted_by="page"):
+@@ -97,6 +106,9 @@
+     else:
+         prompt = data.get("prompt")
+         refs = data.get("images", [])
++        video = data.get("video")
++        audios = data.get("audios", [])
++        video_audio = data.get("video_audio", False)
+         duration = data.get("duration", 5)
+         steps = data.get("steps")
+         size = str(data.get("megapixels", "0.7"))
+@@ -109,8 +121,20 @@
+             raise ValueError("V5 ใช้โมเดล 10Eros")
+         if size not in SIZES or ratio not in ("9:16", "16:9", "1:1"):
+             raise ValueError("เลือกขนาดภาพหรือสัดส่วนให้ถูกต้อง")
+-        if not isinstance(refs, list) or not 1 <= len(refs) <= 9:
+-            raise ValueError("แนบภาพอ้างอิง 1–9 รูป")
++        if not isinstance(refs, list) or len(refs) > 9:
++            raise ValueError("แนบภาพอ้างอิงได้สูงสุด 9 รูป")
++        if not isinstance(audios, list) or len(audios) > 3:
++            raise ValueError("แนบ Audio Ref ได้สูงสุด 3 ไฟล์")
++        if not (refs or video or audios):
++            raise ValueError("แนบภาพ วิดีโอ หรือเสียงอ้างอิงอย่างน้อย 1 ไฟล์")
++        if video is not None:
++            validate_media(video, VIDEO_NAME)
++        for audio in audios:
++            validate_media(audio, AUDIO_NAME)
++        if type(video_audio) is not bool or (video_audio and not video):
++            raise ValueError("เลือก Video Ref ก่อนใช้เสียงในวิดีโอ")
++        if video_audio and not video_has_audio(ROOT / "input" / video):
++            raise ValueError("Video Ref นี้ไม่มีเสียง กรุณาปิดตัวเลือกเสียงในวิดีโอ")
+         for ref in refs:
+             if not isinstance(ref, str) or not shared.REFERENCE_NAME.fullmatch(ref):
+                 raise ValueError("ใช้ชื่อภาพที่อัปโหลดผ่านหน้า V5")
+@@ -129,7 +153,7 @@
+         elif ratio == "1:1":
+             width = height = round((float(size) * 1e6)**0.5 / 32) * 32
+         graph = flows.generate(prompt.strip(), refs, duration, width, height, steps, seed,
+-                               "KendoV5/Draft_" + secrets.token_hex(8))
++                               "KendoV5/Draft_" + secrets.token_hex(8), video, audios, video_audio)
+     extra = {"kendo_v51_source": submitted_by, "kendo_v51_kind": "upscale" if upscale else "generate"}
+     result = shared.comfy("/prompt", {"prompt": graph, "extra_data": extra}, timeout=30)
+     return {"job_id": result["prompt_id"], "seed": seed}
+@@ -158,6 +182,10 @@
+                 return self.send_json(200, status())
+             if request.path == "/api/v5/files":
+                 return self.send_json(200, {"videos": files()})
++            if request.path == "/api/v5/media" and self.from_page():
++                directory = ROOT / "input"
++                return self.send_json(200, {"videos": stored_media(directory, VIDEO_NAME),
++                                            "audios": stored_media(directory, AUDIO_NAME)})
+             if request.path == "/api/v5/images" and self.from_page():
+                 paths = (ROOT / "input" / "magi2-reference").glob("*.png")
+                 images = sorted(
+@@ -188,7 +216,7 @@
+     def do_POST(self):
+         self.close_connection = True
+         route = urlsplit(self.path).path
+-        if route not in ("/api/v5/upload", "/api/v5/generate", "/api/v5/upscale"):
++        if route not in ("/api/v5/upload", "/api/v5/upload/video", "/api/v5/upload/audio", "/api/v5/generate", "/api/v5/upscale"):
+             return self.send_error(404)
+         if not self.from_page():
+             return self.send_json(403, {"error": "เปิดผ่านหน้า Kendo V5 หรือ MCP"})
+@@ -199,6 +227,12 @@
+                     raise ValueError("เลือกรูปขนาดไม่เกิน 12 MB")
+                 image = shared.save_reference(self.rfile.read(length))
+                 return self.send_json(201, {"image": image})
++            if route in ("/api/v5/upload/video", "/api/v5/upload/audio"):
++                if not 0 < length <= MAX_MEDIA_BYTES:
++                    raise ValueError("ไฟล์ Video Ref หรือ Audio Ref ต้องไม่เกิน 32 MB")
++                kind = route.rsplit("/", 1)[1]
++                media = save_media(self.rfile.read(length), ROOT / "input", kind)
++                return self.send_json(201, {kind: media})
+             if not 0 < length <= 65536:
+                 raise ValueError("ขนาดคำขอไม่ถูกต้อง")
+             data = json.loads(self.rfile.read(length))
+--- a/kendo-v5/web/index.html
++++ b/kendo-v5/web/index.html
+@@ -6,7 +6,7 @@
+   <title>Kendo H3 V5</title>
+   <link rel="stylesheet" href="/studio.css">
+   <link rel="stylesheet" href="/v5.css">
+-  <script src="/v5.js?v=5.1.2" defer></script>
++  <script src="/v5.js?v=5.1.4" defer></script>
+ </head>
+ <body>
+   <header class="topbar">
+@@ -27,6 +27,21 @@
+           <p id="image-hint">สูงสุด 9 รูป · รูปละไม่เกิน 12 MB · เรียกใน Prompt ด้วย &lt;Picture 1&gt;</p>
+           <div id="references" class="references"></div>
+           <button id="copy-refs" type="button" class="minor" hidden>คัดลอกภาพสำหรับ MCP</button>
++        </div>
++        <div class="reference-control">
++          <label for="video-ref">Video Ref</label>
++          <input id="video-ref" type="file" accept=".mp4">
++          <p>MP4 1 ไฟล์ · สูงสุด 32 MB · ใช้ &lt;Video 1&gt;</p>
++          <p id="video-ref-names" hidden></p>
++          <button id="clear-video-ref" class="minor" type="button" hidden>เอาวิดีโอออก</button>
++          <label><input id="video-ref-audio" class="inline-checkbox" type="checkbox" disabled> ใช้เสียงจาก Video Ref เป็น &lt;Audio 1&gt;</label>
++        </div>
++        <div class="reference-control">
++          <label for="audio-ref">Audio Ref</label>
++          <input id="audio-ref" type="file" accept=".wav,.mp3,.flac,.m4a" multiple>
++          <p>สูงสุด 3 ไฟล์ · ไฟล์ละไม่เกิน 32 MB · ใช้ &lt;Audio 1&gt; เป็นต้นไป</p>
++          <p id="audio-ref-names" hidden></p>
++          <button id="clear-audio-ref" class="minor" type="button" hidden>เอาเสียงออก</button>
+         </div>
+         <label for="prompt">Prompt</label>
+         <textarea id="prompt" required maxlength="8000"></textarea>
+--- a/kendo-v5/web/v5.js
++++ b/kendo-v5/web/v5.js
+@@ -1,6 +1,7 @@
+ "use strict";
+ const get = id => document.getElementById(id);
+ const images = [];
++const media = { video: [], audio: [] };
+ const jobs = new Map();
+ const generate = get("generate");
+ const upscale = get("upscale");
+@@ -12,7 +13,7 @@
+ async function api(path, body) {
+   const binary = body instanceof File;
+   const result = await fetch("/api/v5/" + path, {
+-    cache: "no-store", signal: AbortSignal.timeout(45000), headers: {
++    cache: "no-store", signal: AbortSignal.timeout(path.startsWith("upload/") ? 90000 : 45000), headers: {
+       "X-Kendo-V5": "1", ...(body && !binary && { "Content-Type": "application/json" }),
+     },
+     ...(body && { method: "POST", body: binary ? body : JSON.stringify(body) }),
+@@ -52,8 +53,13 @@
+ }
+ 
+ function updateButtons() {
+-  generate.disabled = !ready || busy || !images.length || images.some(image => !image.name);
++  generate.disabled = !ready || busy || !(images.length || media.video.length || media.audio.length);
+   upscale.disabled = !ready || busy || selected?.kind !== "draft";
++  get("video-ref-audio").disabled = busy || !media.video.length;
++  for (const kind of ["video", "audio"]) {
++    get(kind + "-ref").disabled = busy;
++    get("clear-" + kind + "-ref").disabled = busy;
++  }
+ }
+ 
+ get("images").addEventListener("change", async event => {
+@@ -79,6 +85,49 @@
+     renderImages();
+   }
+ });
++
++for (const kind of ["video", "audio"]) {
++  const input = get(kind + "-ref");
++  const names = get(kind + "-ref-names");
++  const clear = get("clear-" + kind + "-ref");
++  input.addEventListener("change", async () => {
++    const picked = [...input.files];
++    input.value = "";
++    if (!picked.length) return;
++    const feedback = get("generation-status");
++    if (picked.length > (kind === "video" ? 1 : 3) ||
++        picked.some(file => !file.size || file.size > 32 * 1024 ** 2)) {
++      feedback.textContent = "จำนวนไฟล์เกินกำหนด หรือไฟล์ใหญ่กว่า 32 MB";
++      return;
++    }
++    busy = true;
++    renderImages();
++    try {
++      const next = [];
++      for (const file of picked) {
++        feedback.textContent = "กำลังเตรียม " + file.name;
++        const result = await api("upload/" + kind, file);
++        next.push(result[kind]);
++      }
++      media[kind] = next;
++      names.textContent = picked.map(file => file.name).join(" · ");
++      names.hidden = clear.hidden = false;
++      if (kind === "video") get("video-ref-audio").checked = false;
++      feedback.textContent = "";
++    } catch (error) {
++      feedback.textContent = error.message;
++    } finally {
++      busy = false;
++      renderImages();
++    }
++  });
++  clear.onclick = () => {
++    media[kind] = [];
++    names.hidden = clear.hidden = true;
++    if (kind === "video") get("video-ref-audio").checked = false;
++    updateButtons();
++  };
++}
+ 
+ async function copy(value, feedback) {
+   try {
+@@ -152,7 +201,8 @@
+   event.preventDefault();
+   if (generate.disabled) return;
+   void send("generate", { prompt: get("prompt").value,
+-    images: images.map(i => i.name), duration: Number(get("duration").value), steps: Number(get("steps").value),
++    images: images.map(i => i.name), video: media.video[0], audios: media.audio,
++    video_audio: get("video-ref-audio").checked, duration: Number(get("duration").value), steps: Number(get("steps").value),
+     ratio: get("ratio").value, megapixels: get("mp").value, seed: get("seed").value ? Number(get("seed").value) : null,
+   }, get("generation-status"));
+ });
+--- a/kendo-mcp/v5.mjs
++++ b/kendo-mcp/v5.mjs
+@@ -14,7 +14,7 @@
+   async function request(route, data) {
+     const binary = Buffer.isBuffer(data);
+     const response = await fetch(page + '/api/v5/' + route, {
+-      signal: AbortSignal.timeout(35000),
++      signal: AbortSignal.timeout(route.startsWith('upload/') ? 85000 : 35000),
+       headers: { 'Content-Type': binary ? 'application/octet-stream' : 'application/json', 'X-Kendo-V5': '1', 'X-Kendo-Source': 'mcp' },
+       ...(data && { method: 'POST', body: binary ? data : JSON.stringify(data) }),
+     });
+@@ -23,7 +23,7 @@
+     for (const item of result.videos || []) item.url = origin + item.url;
+     return result;
+   }
+-  const localUpload = createLocalUpload(mcpOrigin, bytes => request('upload', bytes));
++  const localUpload = createLocalUpload(mcpOrigin, (bytes, kind) => request(kind === 'image' ? 'upload' : 'upload/' + kind, bytes));
+   return createServer(async (req, res) => {
+     if (await localUpload.serve(req, res)) return;
+     if (req.url === '/healthz' && req.method === 'GET') return res.end('ok');
+@@ -31,7 +31,7 @@
+     if (incoming.length !== path.length || !timingSafeEqual(incoming, path)) { res.writeHead(404).end(); return; }
+     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
+     if (Number(req.headers['content-length']) > MAX_BASE64 + 65536) { res.writeHead(413).end(); return; }
+-    const server = new McpServer({ name: 'Kendo H3 V5', version: '5.1.3' });
++    const server = new McpServer({ name: 'Kendo H3 V5', version: '5.1.4' });
+     function tool(name, description, inputSchema, handle) {
+       server.registerTool(name, { description, inputSchema }, async params => {
+         try {
+@@ -45,8 +45,8 @@
+     const seed = z.number().int().min(0).max(0xffffffff).optional();
+     tool('kendo_v5_status', 'Check GPU and Sage status, model downloads, and the shared Page/MCP queue with job order and source.', {}, () => request('status'));
+     tool('kendo_v5_list_videos', 'List draft and upscaled clips with URLs.', {}, () => request('files'));
+-    tool('kendo_v5_create_local_upload', 'When the user asks to upload a file from their computer, create a temporary direct upload target. If you have authorized local file access, send the selected file yourself using the returned multipart POST instructions. Otherwise give the user the browser fallback URL. Use a separate request for each image in the requested order.', {}, () => localUpload.create());
+-    tool('kendo_v5_get_local_upload', 'Get only the image IDs received by this direct upload target or its browser fallback. Pass uploaded[].image in order to kendo_v5_generate.', {
++    tool('kendo_v5_create_local_upload', 'When the user asks to upload a file from their computer, create a temporary direct upload target. If you have authorized local file access, send the selected file yourself using the returned multipart POST instructions. Otherwise give the user the browser fallback URL. Use a separate request for each file in the requested order. Set multipart kind=image, video, or audio (legacy image upload is the default).', {}, () => localUpload.create());
++    tool('kendo_v5_get_local_upload', 'Get the reference IDs for this upload batch. Use uploaded[].image, .video or .audio in the matching fields of kendo_v5_generate.', {
+       upload_id: z.string().regex(/^[a-f0-9]{48}$/),
+     }, ({ upload_id }) => localUpload.result(upload_id));
+     tool('kendo_v5_upload_image', 'Upload a local PNG, JPEG or WebP (up to 12 MB). Read the file on the client and send its base64 bytes. Pass the returned image ID to kendo_v5_generate.', {
+@@ -56,12 +56,16 @@
+       if (!bytes.length || bytes.toString('base64') !== base64) throw Error('Supply plain base64 image bytes');
+       return request('upload', bytes);
+     });
++    tool('kendo_v5_list_media', 'List uploaded Video Ref and Audio Ref IDs from the Page or MCP.', {}, () => request('media'));
+     tool('kendo_v5_list_images', 'List image IDs uploaded through the Page or MCP.', {}, () => request('images'));
+     tool('kendo_upload_from_url', 'Import public HTTPS PNG, JPEG or WebP links into V5. Pass uploaded[].image to kendo_v5_generate images in the same order.', referenceUrlInput,
+       ({ urls }) => importReferenceUrls(urls, async bytes => (await request('upload', bytes)).image));
+     tool('kendo_v5_generate', 'Queue a 10Eros Ref2VA draft with image IDs from kendo_v5_get_local_upload, kendo_upload_from_url, kendo_v5_list_images, or the Page. Uses 8 steps by default.', {
+       prompt: z.string().trim().min(1).max(8000),
+-      images: z.array(z.string().regex(/^magi2-reference\/[a-f0-9]{32}\.png$/)).min(1).max(9),
++      images: z.array(z.string().regex(/^magi2-reference\/[a-f0-9]{32}\.png$/)).max(9).default([]),
++      video: z.string().regex(/^v51-video-[a-f0-9]{32}\.mp4$/).optional(),
++      audios: z.array(z.string().regex(/^v51-audio-[a-f0-9]{32}\.wav$/)).max(3).default([]),
++      video_audio: z.boolean().default(false).describe('Use the soundtrack as <Audio 1>; standalone audio numbering follows.'),
+       duration: z.number().min(5).max(15).default(5),
+       megapixels: z.enum(['0.4', '0.7', '1', '1.2', '1.5', '2']).default('0.7'),
+       ratio: z.enum(['9:16', '16:9', '1:1']).default('9:16'),

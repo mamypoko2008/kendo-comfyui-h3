@@ -17,3 +17,9 @@
   max-height: min(72vh, 44rem);
   object-fit: contain;
 }
+
+.inline-checkbox {
+  display: inline-block;
+  width: auto;
+  margin: .45rem .2rem .45rem 0;
+}
