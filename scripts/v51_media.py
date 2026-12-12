@@ -1,4 +1,5 @@
-"""Normalize uploaded reference clips before passing them to ComfyUI."""
+"""Prepare uploaded media for ComfyUI."""
+from io import BytesIO
 from pathlib import Path
 import re
 import subprocess
@@ -10,6 +11,7 @@ import av
 
 MAX_MEDIA_BYTES = 32 * 1024**2
 VIDEO_NAME = re.compile(r"v51-video-[0-9a-f]{32}\.mp4")
+UPSCALE_NAME = re.compile(r"v51-upscale-[0-9a-f]{32}\.mp4")
 AUDIO_NAME = re.compile(r"v51-audio-[0-9a-f]{32}\.wav")
 CONVERSIONS = BoundedSemaphore(2)
 
@@ -34,6 +36,34 @@ def demuxer(data, kind):
 def video_has_audio(path):
     with av.open(str(path), format="mov") as container:
         return bool(container.streams.audio)
+
+
+def save_upscale_source(data, directory):
+    if not 0 < len(data) <= MAX_MEDIA_BYTES:
+        raise ValueError("Upscale MP4 must be at most 32 MiB")
+    demuxer(data, "video")
+    try:
+        with av.open(BytesIO(data), format="mov") as container:
+            video = next((stream for stream in container.streams.video
+                          if not stream.disposition.attached_pic & stream.disposition), None)
+            if video is None:
+                raise ValueError("No video stream in the MP4")
+            if min(video.width, video.height) < 16 or max(video.width, video.height) > 2048 \
+                    or video.width * video.height > 1920 * 1088:
+                raise ValueError("Upscale input must be at most about 2 MP with neither side over 2048 pixels")
+            duration = float(video.duration * video.time_base) if video.duration else 0
+            if not 0 < duration <= 30:
+                raise ValueError("Upscale input must have a video duration between 0 and 30 seconds")
+            if next(container.decode(video), None) is None:
+                raise ValueError("The MP4 contains no decodable video")
+    except av.error.FFmpegError as error:
+        raise ValueError("Could not read the upscale MP4") from error
+    name = f"v51-upscale-{uuid.uuid4().hex}.mp4"
+    with TemporaryDirectory(dir=directory) as temporary:
+        source = Path(temporary) / name
+        source.write_bytes(data)
+        source.replace(directory / name)
+    return name
 
 
 def save_media(data, directory, kind):

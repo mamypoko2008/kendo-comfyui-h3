@@ -22,5 +22,5 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/kendo-comfyui-h3:v5.1.4
+          tags: ghcr.io/${{ github.repository_owner }}/kendo-comfyui-h3:v5.1.5
           labels: org.opencontainers.image.revision=${{ github.sha }}

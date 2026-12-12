@@ -1,11 +1,12 @@
 FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:v5.0.0-beta.3@sha256:48d9a41cb3882caa6f84552590ab8b7a2d7b5e6a4ed85b9f483b530cab04de15
 
-ENV KENDO_IMAGE_VERSION=5.1.4 KENDO_MODEL_PROFILE=10eros-kandinsky KENDO_ENABLE_SAGE=1 \
+ENV KENDO_IMAGE_VERSION=5.1.5 KENDO_MODEL_PROFILE=10eros-kandinsky KENDO_ENABLE_SAGE=1 \
     KENDO_V5_UPSCALE_NODE=kendo-v5-kandinsky
 COPY scripts/v5_entrypoint.sh scripts/detect_runpod_runtime.py /opt/kendo-v5/
 COPY patches/v5.1-shared-queue.patch /tmp/v5.1-shared-queue.patch
 COPY patches/v5.1-local-upload.patch /tmp/v5.1-local-upload.patch
 COPY patches/v5.1-media-refs.patch /tmp/v5.1-media-refs.patch
+COPY patches/v5.1-standalone-upscale.patch /tmp/v5.1-standalone-upscale.patch
 COPY mcp/v51-local-upload.mjs /opt/kendo-mcp/
 COPY scripts/v51_media.py /opt/kendo-v5/
 COPY web/v5.1/player.css /opt/kendo-v5/web/player.css
@@ -14,6 +15,8 @@ RUN set -eu; \
     git apply /tmp/v5.1-shared-queue.patch; \
     git apply /tmp/v5.1-local-upload.patch; \
     git apply /tmp/v5.1-media-refs.patch; \
+    git apply /tmp/v5.1-standalone-upscale.patch; \
+    cp /opt/kendo-v5/v5_models.py /opt/kendo-v5/magi2_manifest.py; \
     site=/opt/kendo-v5/web/index.html; \
     grep -Fq 'href="/v5.css"' "$site"; \
     sed -i '/href="\/v5\.css"/a\  <link rel="stylesheet" href="/player.css?v=5.1.4">' "$site"; \
@@ -32,5 +35,5 @@ RUN set -eu; \
     fixture="$(mktemp -d)"; \
     trap 'rm -rf "$fixture"' EXIT; \
     ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=160x280:rate=30' \
-      -f lavfi -i 'sine=frequency=440' -t 3 -c:v libx264 -c:a aac "$fixture/input.mp4"; \
-    PYTHONPATH=/opt/kendo-v5 /opt/magi2/venv/bin/python -c 'import sys; from pathlib import Path; from v51_media import save_media, video_has_audio; p = Path(sys.argv[1]); assert video_has_audio(p / save_media((p / "input.mp4").read_bytes(), p, "video"))' "$fixture"
+      -f lavfi -i 'sine=frequency=440' -t 17 -c:v libx264 -c:a aac "$fixture/input.mp4"; \
+    PYTHONPATH=/opt/kendo-v5 /opt/magi2/venv/bin/python -c 'import sys; from pathlib import Path; from v51_media import save_media, save_upscale_source, video_has_audio; p = Path(sys.argv[1]); data = (p / "input.mp4").read_bytes(); assert video_has_audio(p / save_media(data, p, "video")); source = p / save_upscale_source(data, p); assert source.read_bytes() == data and video_has_audio(source)' "$fixture"

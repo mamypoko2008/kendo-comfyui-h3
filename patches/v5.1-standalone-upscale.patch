@@ -1,0 +1,235 @@
+--- a/kendo-v5/v5_page.py
++++ b/kendo-v5/v5_page.py
+@@ -9,9 +9,10 @@
+ from urllib.parse import urlencode, urlsplit
+ 
+ import magi2_page as shared
+-from v5_models import ROOT, progress
++from v5_models import ROOT, UPSCALE_ONLY, progress, upscale_models_ready
+ import v5_workflows as flows
+-from v51_media import AUDIO_NAME, MAX_MEDIA_BYTES, VIDEO_NAME, save_media, stored_media, video_has_audio
++from v51_media import (AUDIO_NAME, MAX_MEDIA_BYTES, UPSCALE_NAME, VIDEO_NAME, save_media,
++                       save_upscale_source, stored_media, video_has_audio)
+ 
+ OUTPUT = ROOT / "output" / "KendoV5"
+ NAME = re.compile(r"(?:Draft|Upscale)_[0-9a-f]{16}_[0-9]+_?\.mp4")
+@@ -53,7 +54,7 @@
+ 
+ def status():
+     state = progress()
+-    state.update(ready=False, active=None, pending=None, comfy_url=public_origin(8188))
++    state.update(ready=False, generation_ready=False, upscale_ready=False, upscale_only=UPSCALE_ONLY, active=None, pending=None, comfy_url=public_origin(8188))
+     try:
+         runtime = json.loads(Path(os.environ["KENDO_RUNTIME_FILE"]).read_text(encoding="utf-8"))
+     except (OSError, ValueError, KeyError):
+@@ -69,6 +70,8 @@
+     except (OSError, ValueError, KeyError):
+         return state
+     state["ready"] = state["files_ready"] == state["files_total"]
++    state["upscale_ready"] = upscale_models_ready()
++    state["generation_ready"] = state["ready"] and not UPSCALE_ONLY
+     return state
+ 
+ 
+@@ -88,20 +91,25 @@
+         raise ValueError("Seed ต้องเป็นจำนวนเต็ม 0–4294967295")
+     if upscale:
+         name = data.get("source")
+-        if not isinstance(name, str) or not SOURCE.fullmatch(name):
+-            raise ValueError("เลือกคลิปต้นฉบับจากแกลเลอรี V5")
+-        source = OUTPUT / name
+-        if not source.is_file() or source.is_symlink():
+-            raise ValueError("ไม่พบคลิปต้นฉบับ")
+-        target = ROOT / "input" / name
+-        # A hard link exposes the verified output to core LoadVideo without copying.
+-        if not target.exists():
+-            try:
+-                os.link(source, target)
+-            except FileExistsError:
+-                pass
+-        if target.is_symlink() or not source.samefile(target):
+-            raise ValueError("ไฟล์ต้นฉบับสำหรับอัปสเกลไม่ตรงกับแกลเลอรี")
++        if isinstance(name, str) and UPSCALE_NAME.fullmatch(name):
++            source = ROOT / "input" / name
++            if not source.is_file() or source.is_symlink():
++                raise ValueError("Uploaded upscale source was not found")
++        elif isinstance(name, str) and SOURCE.fullmatch(name):
++            source = OUTPUT / name
++            if not source.is_file() or source.is_symlink():
++                raise ValueError("ไม่พบคลิปต้นฉบับ")
++            target = ROOT / "input" / name
++            # A hard link exposes the verified output to core LoadVideo without copying.
++            if not target.exists():
++                try:
++                    os.link(source, target)
++                except FileExistsError:
++                    pass
++            if target.is_symlink() or not source.samefile(target):
++                raise ValueError("ไฟล์ต้นฉบับสำหรับอัปสเกลไม่ตรงกับแกลเลอรี")
++        else:
++            raise ValueError("Supply an uploaded MP4 source ID or a Kendo draft filename")
+         graph = flows.upscale(name, "KendoV5/Upscale_" + secrets.token_hex(8), seed)
+     else:
+         prompt = data.get("prompt")
+@@ -216,7 +224,7 @@
+     def do_POST(self):
+         self.close_connection = True
+         route = urlsplit(self.path).path
+-        if route not in ("/api/v5/upload", "/api/v5/upload/video", "/api/v5/upload/audio", "/api/v5/generate", "/api/v5/upscale"):
++        if route not in ("/api/v5/upload", "/api/v5/upload/video", "/api/v5/upload/audio", "/api/v5/upload/upscale", "/api/v5/generate", "/api/v5/upscale"):
+             return self.send_error(404)
+         if not self.from_page():
+             return self.send_json(403, {"error": "เปิดผ่านหน้า Kendo V5 หรือ MCP"})
+@@ -227,6 +235,13 @@
+                     raise ValueError("เลือกรูปขนาดไม่เกิน 12 MB")
+                 image = shared.save_reference(self.rfile.read(length))
+                 return self.send_json(201, {"image": image})
++            if route == "/api/v5/upload/upscale":
++                if not 0 < length <= MAX_MEDIA_BYTES:
++                    raise ValueError("Upscale MP4 must be at most 32 MiB")
++                data = self.rfile.read(length)
++                if len(data) != length:
++                    raise ValueError("Incomplete MP4 upload")
++                return self.send_json(201, {"upscale": save_upscale_source(data, ROOT / "input")})
+             if route in ("/api/v5/upload/video", "/api/v5/upload/audio"):
+                 if not 0 < length <= MAX_MEDIA_BYTES:
+                     raise ValueError("ไฟล์ Video Ref หรือ Audio Ref ต้องไม่เกิน 32 MB")
+@@ -238,10 +253,14 @@
+             data = json.loads(self.rfile.read(length))
+             if not isinstance(data, dict):
+                 raise ValueError("คำขอไม่ถูกต้อง")
+-            if not status()["ready"]:
++            upscale = route.endswith("/upscale")
++            if UPSCALE_ONLY and not upscale:
++                return self.send_json(403, {"error": "Video generation is disabled in upscale-only mode"})
++            readiness = "upscale_ready" if upscale else "generation_ready"
++            if not status()[readiness]:
+                 return self.send_json(503, {"error": "รอ ComfyUI และไฟล์โมเดลให้พร้อมก่อน"})
+             submitted_by = "mcp" if self.headers.get("X-Kendo-Source") == "mcp" else "page"
+-            return self.send_json(200, submit(data, route.endswith("/upscale"), submitted_by))
++            return self.send_json(200, submit(data, upscale, submitted_by))
+         except ValueError as error:
+             return self.send_json(400, {"error": str(error)})
+         except (OSError, KeyError):
+--- a/kendo-v5/v5_models.py
++++ b/kendo-v5/v5_models.py
+@@ -34,6 +34,10 @@
+     asset("latent_upscale_models", X2, SR, 1525535752),
+     asset("latent_upscale_models", X4, SR, 2887738800),
+ ]
++UPSCALE_ONLY = os.environ.get("KENDO_V5_UPSCALE_ONLY") == "1"
++UPSCALE_FILES = [asset for asset in FILES if "/kandinsky-sr/" in asset[0]]
++if UPSCALE_ONLY:
++    FILES = UPSCALE_FILES
+ 
+ 
+ def file_size(path):
+@@ -41,6 +45,10 @@
+         return path.stat().st_size
+     except FileNotFoundError:
+         return 0
++
++
++def upscale_models_ready():
++    return all(file_size(MODELS / name) == size for name, _, size in UPSCALE_FILES)
+ 
+ 
+ def progress():
+--- a/kendo-v5/web/v5.js
++++ b/kendo-v5/web/v5.js
+@@ -6,6 +6,7 @@
+ const generate = get("generate");
+ const upscale = get("upscale");
+ let ready = false;
++let upscaleReady = false;
+ let busy = false;
+ let selected = null;
+ let signature = "";
+@@ -54,7 +55,7 @@
+ 
+ function updateButtons() {
+   generate.disabled = !ready || busy || !(images.length || media.video.length || media.audio.length);
+-  upscale.disabled = !ready || busy || selected?.kind !== "draft";
++  upscale.disabled = !upscaleReady || busy || selected?.kind !== "draft";
+   get("video-ref-audio").disabled = busy || !media.video.length;
+   for (const kind of ["video", "audio"]) {
+     get(kind + "-ref").disabled = busy;
+@@ -227,9 +228,12 @@
+ async function refresh() {
+   try {
+     const state = await api("status");
+-    ready = state.ready;
+-    get("status").textContent = ready ? "พร้อมใช้งาน" : "กำลังเตรียมระบบ";
+-    get("status").dataset.ready = ready;
++    ready = state.generation_ready ?? state.ready;
++    upscaleReady = state.upscale_ready ?? state.ready;
++    const statusLabel = get("status");
++    statusLabel.textContent = state.upscale_only && upscaleReady ? "Upscale only" :
++      state.ready ? "พร้อมใช้งาน" : "กำลังเตรียมระบบ";
++    statusLabel.dataset.ready = state.ready;
+     const attention = get("attention");
+     attention.hidden = state.active === null;
+     attention.textContent = [state.gpu?.name, state.attention].filter(Boolean).join(" · ");
+--- a/kendo-mcp/v5.mjs
++++ b/kendo-mcp/v5.mjs
+@@ -19,7 +19,11 @@
+       ...(data && { method: 'POST', body: binary ? data : JSON.stringify(data) }),
+     });
+     const result = await response.json();
+-    if (!response.ok) throw Error(result.error || 'Kendo V5 request failed');
++    if (!response.ok) {
++      const error = Error(result.error || 'Kendo V5 request failed');
++      if (route === 'upload/upscale' && response.status === 400) error.uploadValidation = true;
++      throw error;
++    }
+     if (route === 'files' || route.startsWith('jobs/')) {
+       for (const item of result.videos || []) item.url = origin + item.url;
+     }
+@@ -44,25 +48,29 @@
+         }
+       });
+     }
++    const generationTool = (...args) => {
++      if (process.env.KENDO_V5_UPSCALE_ONLY !== '1') tool(...args);
++    };
+     const seed = z.number().int().min(0).max(0xffffffff).optional();
+     tool('kendo_v5_status', 'Check GPU and Sage status, model downloads, and the shared Page/MCP queue with job order and source.', {}, () => request('status'));
+     tool('kendo_v5_list_videos', 'List draft and upscaled clips with URLs.', {}, () => request('files'));
+-    tool('kendo_v5_create_local_upload', 'When the user asks to upload a file from their computer, create a temporary direct upload target. If you have authorized local file access, send the selected file yourself using the returned multipart POST instructions. Otherwise give the user the browser fallback URL. Use a separate request for each file in the requested order. Set multipart kind=image, video, or audio (legacy image upload is the default).', {}, () => localUpload.create());
+-    tool('kendo_v5_get_local_upload', 'Get the reference IDs for this upload batch. Use uploaded[].image, .video or .audio in the matching fields of kendo_v5_generate.', {
++    generationTool('kendo_v5_create_local_upload', 'When the user asks to upload a file from their computer, create a temporary direct upload target. If you have authorized local file access, send the selected file yourself using the returned multipart POST instructions. Otherwise give the user the browser fallback URL. Use a separate request for each file in the requested order. Set multipart kind=image, video, or audio (legacy image upload is the default).', {}, () => localUpload.create());
++    tool('kendo_v5_create_upscale_upload', 'Upload a local MP4 for standalone Kandinsky Video SR 2x. If authorized to access the local file, send it using direct_upload; otherwise share the browser upload URL. Then pass uploaded[].upscale to kendo_v5_upscale. No generation, prompt or reference images are needed.', {}, () => localUpload.create('upscale'));
++    tool('kendo_v5_get_local_upload', 'Get the reference IDs for this upload batch. Use uploaded[].image, .video or .audio in the matching fields of kendo_v5_generate. Use uploaded[].upscale as the source for kendo_v5_upscale.', {
+       upload_id: z.string().regex(/^[a-f0-9]{48}$/),
+     }, ({ upload_id }) => localUpload.result(upload_id));
+-    tool('kendo_v5_upload_image', 'Upload a local PNG, JPEG or WebP (up to 12 MB). Read the file on the client and send its base64 bytes. Pass the returned image ID to kendo_v5_generate.', {
++    generationTool('kendo_v5_upload_image', 'Upload a local PNG, JPEG or WebP (up to 12 MB). Read the file on the client and send its base64 bytes. Pass the returned image ID to kendo_v5_generate.', {
+       base64: z.string().min(4).max(MAX_BASE64),
+     }, ({base64}) => {
+       const bytes = Buffer.from(base64, 'base64');
+       if (!bytes.length || bytes.toString('base64') !== base64) throw Error('Supply plain base64 image bytes');
+       return request('upload', bytes);
+     });
+-    tool('kendo_v5_list_media', 'List uploaded Video Ref and Audio Ref IDs from the Page or MCP.', {}, () => request('media'));
+-    tool('kendo_v5_list_images', 'List image IDs uploaded through the Page or MCP.', {}, () => request('images'));
+-    tool('kendo_upload_from_url', 'Import public HTTPS PNG, JPEG or WebP links into V5. Pass uploaded[].image to kendo_v5_generate images in the same order.', referenceUrlInput,
++    generationTool('kendo_v5_list_media', 'List uploaded Video Ref and Audio Ref IDs from the Page or MCP.', {}, () => request('media'));
++    generationTool('kendo_v5_list_images', 'List image IDs uploaded through the Page or MCP.', {}, () => request('images'));
++    generationTool('kendo_upload_from_url', 'Import public HTTPS PNG, JPEG or WebP links into V5. Pass uploaded[].image to kendo_v5_generate images in the same order.', referenceUrlInput,
+       ({ urls }) => importReferenceUrls(urls, async bytes => (await request('upload', bytes)).image));
+-    tool('kendo_v5_generate', 'Queue a 10Eros Ref2VA draft with image IDs from kendo_v5_get_local_upload, kendo_upload_from_url, kendo_v5_list_images, or the Page. Uses 8 steps by default.', {
++    generationTool('kendo_v5_generate', 'Queue a 10Eros Ref2VA draft with image IDs from kendo_v5_get_local_upload, kendo_upload_from_url, kendo_v5_list_images, or the Page. Uses 8 steps by default.', {
+       prompt: z.string().trim().min(1).max(8000),
+       images: z.array(z.string().regex(/^magi2-reference\/[a-f0-9]{32}\.png$/)).max(9).default([]),
+       video: z.string().regex(/^v51-video-[a-f0-9]{32}\.mp4$/).optional(),
+@@ -74,8 +82,8 @@
+       steps: z.number().int().min(1).max(30).optional(),
+       seed,
+     }, params => request('generate', params));
+-    tool('kendo_v5_upscale', 'Queue Kandinsky Video SR 2x on a saved draft. Keeps its soundtrack. Use the source name from kendo_v5_list_videos.', {
+-      source: z.string().regex(/^Draft_[a-f0-9]{16}_\d+_?\.mp4$/), seed,
++    tool('kendo_v5_upscale', 'Queue standalone Kandinsky Video SR 2x on an uploaded MP4 source ID or a saved Kendo draft. Keeps the soundtrack. No generation job is required.', {
++      source: z.string().regex(/^(?:Draft_[a-f0-9]{16}_\d+_?|v51-upscale-[a-f0-9]{32})\.mp4$/), seed,
+     }, params => request('upscale', params));
+     tool('kendo_v5_job_status', 'Get state and output clips for a submitted draft or upscale job.', {job_id: z.uuid()},
+       ({ job_id }) => request('jobs/' + job_id));
