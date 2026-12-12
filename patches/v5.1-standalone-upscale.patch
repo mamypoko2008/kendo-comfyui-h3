@@ -80,11 +80,14 @@
              return self.send_error(404)
          if not self.from_page():
              return self.send_json(403, {"error": "เปิดผ่านหน้า Kendo V5 หรือ MCP"})
-@@ -227,6 +235,13 @@
+@@ -227,6 +235,16 @@
                      raise ValueError("เลือกรูปขนาดไม่เกิน 12 MB")
                  image = shared.save_reference(self.rfile.read(length))
                  return self.send_json(201, {"image": image})
 +            if route == "/api/v5/upload/upscale":
++                supplied = self.headers.get("X-Kendo-MCP-Code", "").encode()
++                if not secrets.compare_digest(supplied, CODE.read_bytes().strip()):
++                    return self.send_json(403, {"error": "Use a temporary MCP upload link"})
 +                if not 0 < length <= MAX_MEDIA_BYTES:
 +                    raise ValueError("Upscale MP4 must be at most 32 MiB")
 +                data = self.rfile.read(length)
@@ -94,7 +97,7 @@
              if route in ("/api/v5/upload/video", "/api/v5/upload/audio"):
                  if not 0 < length <= MAX_MEDIA_BYTES:
                      raise ValueError("ไฟล์ Video Ref หรือ Audio Ref ต้องไม่เกิน 32 MB")
-@@ -238,10 +253,14 @@
+@@ -238,10 +256,14 @@
              data = json.loads(self.rfile.read(length))
              if not isinstance(data, dict):
                  raise ValueError("คำขอไม่ถูกต้อง")
@@ -172,7 +175,12 @@
      attention.textContent = [state.gpu?.name, state.attention].filter(Boolean).join(" · ");
 --- a/kendo-mcp/v5.mjs
 +++ b/kendo-mcp/v5.mjs
-@@ -19,7 +19,11 @@
+@@ -15,11 +15,15 @@
+     const binary = Buffer.isBuffer(data);
+     const response = await fetch(page + '/api/v5/' + route, {
+       signal: AbortSignal.timeout(route.startsWith('upload/') ? 85000 : 35000),
+-      headers: { 'Content-Type': binary ? 'application/octet-stream' : 'application/json', 'X-Kendo-V5': '1', 'X-Kendo-Source': 'mcp' },
++      headers: { 'Content-Type': binary ? 'application/octet-stream' : 'application/json', 'X-Kendo-V5': '1', 'X-Kendo-Source': 'mcp', ...(route === 'upload/upscale' && { 'X-Kendo-MCP-Code': code }) },
        ...(data && { method: 'POST', body: binary ? data : JSON.stringify(data) }),
      });
      const result = await response.json();
