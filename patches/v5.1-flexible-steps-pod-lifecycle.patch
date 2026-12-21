@@ -1,0 +1,98 @@
+--- a/kendo-v5/v5_page.py
++++ b/kendo-v5/v5_page.py
+@@ -153,8 +153,8 @@
+             raise ValueError("เลือกความยาว 5–15 วินาที")
+         if steps is None:
+             steps = 10
+-        if type(steps) is not int or not 10 <= steps <= 30:
+-            raise ValueError("Steps must be an integer between 10 and 30")
++        if type(steps) is not int or (steps != 8 and not 10 <= steps <= 40):
++            raise ValueError("Steps must be 8 or an integer between 10 and 40")
+         width, height = SIZES[size]
+         if ratio == "9:16":
+             width, height = height, width
+--- a/kendo-v5/web/index.html
++++ b/kendo-v5/web/index.html
+@@ -47,7 +47,16 @@
+         <textarea id="prompt" required maxlength="8000"></textarea>
+         <div class="passes parameters">
+           <label>วินาที <input id="duration" type="number" min="5" max="15" step="0.5" value="5" required></label>
+-          <label>Steps <input id="steps" type="number" min="10" max="30" value="10" required></label>
++          <label>Steps <select id="steps">
++            <option>8</option><option selected>10</option><option>11</option><option>12</option>
++            <option>13</option><option>14</option><option>15</option><option>16</option>
++            <option>17</option><option>18</option><option>19</option><option>20</option>
++            <option>21</option><option>22</option><option>23</option><option>24</option>
++            <option>25</option><option>26</option><option>27</option><option>28</option>
++            <option>29</option><option>30</option><option>31</option><option>32</option>
++            <option>33</option><option>34</option><option>35</option><option>36</option>
++            <option>37</option><option>38</option><option>39</option><option>40</option>
++          </select></label>
+           <label>สัดส่วน <select id="ratio"><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
+           <label>ความละเอียด <select id="mp"><option value="0.4">Draft · 0.4 MP</option><option value="0.7" selected>0.7 MP</option><option value="1">1 MP</option><option value="1.2">1.2 MP</option><option value="1.5">1.5 MP</option><option value="2">2 MP</option></select></label>
+         </div>
+--- a/kendo-mcp/v5.mjs
++++ b/kendo-mcp/v5.mjs
+@@ -4,6 +4,7 @@
+ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+ import { z } from 'zod';
++import { createPodLifecycle } from './v51-pod-lifecycle.mjs';
+ import { importReferenceUrls, referenceUrlInput } from './reference-url.mjs';
+ import { createLocalUpload } from './v51-local-upload.mjs';
+ 
+@@ -30,6 +31,7 @@
+     return result;
+   }
+   const localUpload = createLocalUpload(mcpOrigin, (bytes, kind) => request(kind === 'image' ? 'upload' : 'upload/' + kind, bytes));
++  const podLifecycle = createPodLifecycle(() => request('status'), process.env.RUNPOD_POD_ID, process.env.RUNPOD_API_KEY);
+   return createServer(async (req, res) => {
+     if (await localUpload.serve(req, res)) return;
+     if (req.url === '/healthz' && req.method === 'GET') return res.end('ok');
+@@ -38,8 +40,8 @@
+     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
+     if (Number(req.headers['content-length']) > MAX_BASE64 + 65536) { res.writeHead(413).end(); return; }
+     const server = new McpServer({ name: 'Kendo H3 V5', version: '5.1.4' });
+-    function tool(name, description, inputSchema, handle) {
+-      server.registerTool(name, { description, inputSchema }, async params => {
++    function tool(name, description, inputSchema, handle, annotations) {
++      server.registerTool(name, { description, inputSchema, annotations }, async params => {
+         try {
+           const output = await handle(params);
+           return { content: [{ type: 'text', text: JSON.stringify(output) }], structuredContent: output };
+@@ -53,6 +55,17 @@
+     };
+     const seed = z.number().int().min(0).max(0xffffffff).optional();
+     tool('kendo_v5_status', 'Check GPU and Sage status, model downloads, and the shared Page/MCP queue with job order and source.', {}, () => request('status'));
++    if (podLifecycle) {
++      const allow_active = z.boolean().default(false).describe('Use true only when the user explicitly permits interrupting queued or running jobs.');
++      const annotations = { destructiveHint: true };
++      tool('kendo_v5_stop_pod',
++        'Stop this RunPod Pod and release its GPU. Call only when the user explicitly requests a stop. The connector will go offline.',
++        { allow_active }, ({ allow_active }) => podLifecycle('stop', allow_active), annotations);
++      tool('kendo_v5_terminate_pod',
++        'Permanently delete this RunPod Pod and its pod-local data. Call only when the user explicitly requests termination and confirms permanent deletion. Network-volume data is retained.',
++        { confirm: z.literal('terminate'), allow_active },
++        ({ allow_active }) => podLifecycle('terminate', allow_active), annotations);
++    }
+     tool('kendo_v5_list_videos', 'List draft and upscaled clips with URLs.', {}, () => request('files'));
+     generationTool('kendo_v5_create_local_upload', 'When the user asks to upload a file from their computer, create a temporary direct upload target. If you have authorized local file access, send the selected file yourself using the returned multipart POST instructions. Otherwise give the user the browser fallback URL. Use a separate request for each file in the requested order. Set multipart kind=image, video, or audio (legacy image upload is the default).', {}, () => localUpload.create());
+     tool('kendo_v5_create_upscale_upload', 'Upload a local MP4 for standalone Kandinsky Video SR 2x. If authorized to access the local file, send it using direct_upload; otherwise share the browser upload URL. Then pass uploaded[].upscale to kendo_v5_upscale. No generation, prompt or reference images are needed.', {}, () => localUpload.create('upscale'));
+@@ -70,7 +83,7 @@
+     generationTool('kendo_v5_list_images', 'List image IDs uploaded through the Page or MCP.', {}, () => request('images'));
+     generationTool('kendo_upload_from_url', 'Import public HTTPS PNG, JPEG or WebP links into V5. Pass uploaded[].image to kendo_v5_generate images in the same order.', referenceUrlInput,
+       ({ urls }) => importReferenceUrls(urls, async bytes => (await request('upload', bytes)).image));
+-    generationTool('kendo_v5_generate', 'Queue a Singularity V3 Ref2VA clip using Turbo LoRA. Defaults to 10 steps (minimum 10).', {
++    generationTool('kendo_v5_generate', 'Queue a Singularity V3 Ref2VA clip using Turbo LoRA. Accepts 8 or any integer from 10 through 40. Defaults to 10.', {
+       prompt: z.string().trim().min(1).max(8000),
+       images: z.array(z.string().regex(/^magi2-reference\/[a-f0-9]{32}\.png$/)).max(9).default([]),
+       video: z.string().regex(/^v51-video-[a-f0-9]{32}\.mp4$/).optional(),
+@@ -79,7 +92,7 @@
+       duration: z.number().min(5).max(15).default(5),
+       megapixels: z.enum(['0.4', '0.7', '1', '1.2', '1.5', '2']).default('0.7'),
+       ratio: z.enum(['9:16', '16:9', '1:1']).default('9:16'),
+-      steps: z.number().int().min(10).max(30).optional(),
++      steps: z.union([z.literal(8), z.number().int().min(10).max(40)]).optional(),
+       seed,
+     }, params => request('generate', params));
+     tool('kendo_v5_upscale', 'Queue standalone Kandinsky Video SR 2x on an uploaded MP4 source ID or a saved Kendo draft. Keeps the soundtrack. No generation job is required.', {
