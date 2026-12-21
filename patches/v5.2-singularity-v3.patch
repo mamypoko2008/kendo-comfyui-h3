@@ -1,0 +1,45 @@
+--- a/kendo-v5/v5_workflows.py
++++ b/kendo-v5/v5_workflows.py
+@@ -8,7 +8,7 @@
+ 
+ def generate(prompt, images, duration, width, height, steps, seed, prefix, video=None, audios=(), video_audio=False):
+     graph = {
+-        "model": node("UNETLoader", unet_name=models.EROS_MODEL, weight_dtype="default"),
++        "model": node("UNETLoader", unet_name=models.SINGULARITY_MODEL, weight_dtype="default"),
+         "clip": node("CLIPLoader", clip_name=models.CLIP_044, type="minimax", device="default"),
+         "vae": node("VAELoader", vae_name=models.VAE_044),
+         "audio": node("VAELoader", vae_name=models.AUDIO),
+--- a/kendo-v5/v5_models.py
++++ b/kendo-v5/v5_models.py
+@@ -5,9 +5,9 @@
+ ROOT = Path(os.environ.get("KENDO_V5_ROOT", "/workspace/kendo-v5"))
+ MODELS = ROOT / "models"
+ H3 = "Comfy-Org/MiniMax-H3/resolve/4b53a35191437de05370da548e59aeabe2a5a09a"
+-EROS = "TenStrip/10Eros-Max/resolve/e2411fbe43e7a4629e271aba9aad68fe3a5c0137"
++SINGULARITY = "DataifyResearch/Minimax-h3_Singularity_V3/resolve/6a071b1cab44c5ace5b611644673683005d42653"
+ SR = "PedroMarinhoDev/Kandinsky-SR-ComfyUI/resolve/53fcfe9ef88b3ded2e7dc8af6b4f86184abd0786"
+-EROS_MODEL = "10Eros_Max_8stepTurbo_v1.0_hybrid-int8_HQ.safetensors"
++SINGULARITY_MODEL = "Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors"
+ AUDIO = "minimax_h3_audio_vae_fp32.safetensors"
+ TURBO = "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors"
+ CLIP_044 = "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+@@ -24,7 +24,7 @@
+ 
+ 
+ FILES = [
+-    asset("diffusion_models", EROS_MODEL, EROS, 22893198448, root_file=True),
++    asset("diffusion_models", SINGULARITY_MODEL, SINGULARITY, 20967647456, root_file=True),
+     asset("text_encoders", CLIP_044, H3, 15687142551),
+     asset("vae", VAE_044, H3, 2811065184),
+     asset("vae", AUDIO, H3, 605254808),
+--- a/kendo-v5/web/index.html
++++ b/kendo-v5/web/index.html
+@@ -20,7 +20,7 @@
+     <div id="preparation" class="preparation" role="status"><p id="preparation-text">รอ ComfyUI และโมเดล</p><progress id="progress" max="100" value="0" aria-label="ดาวน์โหลดโมเดล"></progress></div>
+     <div class="workspace">
+       <form id="generate-form" class="panel">
+-        <h2>สร้างคลิปด้วย 10Eros</h2>
++        <h2>สร้างคลิปด้วย Singularity V3</h2>
+         <div class="reference-control">
+           <label id="reference-label" for="images">ภาพอ้างอิง</label>
+           <input id="images" type="file" accept="image/png,image/jpeg,image/webp" multiple>

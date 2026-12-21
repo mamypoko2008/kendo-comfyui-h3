@@ -1,11 +1,22 @@
 --- a/kendo-v5/v5_page.py
 +++ b/kendo-v5/v5_page.py
-@@ -153,8 +153,8 @@
+@@ -126,7 +126,7 @@
+         if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 8000:
+             raise ValueError("กรอก Prompt ความยาว 1–8,000 ตัวอักษร")
+         if data.get("preset") not in (None, "044"):
+-            raise ValueError("V5 ใช้โมเดล 10Eros")
++            raise ValueError("Unknown MiniMax H3 preset")
+         if size not in SIZES or ratio not in ("9:16", "16:9", "1:1"):
+             raise ValueError("เลือกขนาดภาพหรือสัดส่วนให้ถูกต้อง")
+         if not isinstance(refs, list) or len(refs) > 9:
+@@ -152,9 +152,9 @@
+         if type(duration) not in (int, float) or not 5 <= duration <= 15:
              raise ValueError("เลือกความยาว 5–15 วินาที")
          if steps is None:
-             steps = 10
--        if type(steps) is not int or not 10 <= steps <= 30:
--            raise ValueError("Steps must be an integer between 10 and 30")
+-            steps = 8
+-        if type(steps) is not int or not 1 <= steps <= 30:
+-            raise ValueError("Steps ต้องเป็นจำนวนเต็ม 1–30")
++            steps = 10
 +        if type(steps) is not int or steps not in (8, 10, 20, 40):
 +            raise ValueError("Steps must be 8, 10, 20, or 40")
          width, height = SIZES[size]
@@ -17,7 +28,7 @@
          <textarea id="prompt" required maxlength="8000"></textarea>
          <div class="passes parameters">
            <label>วินาที <input id="duration" type="number" min="5" max="15" step="0.5" value="5" required></label>
--          <label>Steps <input id="steps" type="number" min="10" max="30" value="10" required></label>
+-          <label>Steps <input id="steps" type="number" min="1" max="30" value="8" required></label>
 +          <label>Steps <select id="steps">
 +            <option>8</option><option selected>10</option><option>20</option><option>40</option>
 +          </select></label>
@@ -34,26 +45,29 @@
  import { importReferenceUrls, referenceUrlInput } from './reference-url.mjs';
  import { createLocalUpload } from './v51-local-upload.mjs';
  
-@@ -30,6 +31,7 @@
+@@ -30,6 +31,8 @@
      return result;
    }
    const localUpload = createLocalUpload(mcpOrigin, (bytes, kind) => request(kind === 'image' ? 'upload' : 'upload/' + kind, bytes));
-+  const podLifecycle = createPodLifecycle(() => request('status'), process.env.RUNPOD_POD_ID, process.env.RUNPOD_API_KEY);
++  const podLifecycle = createPodLifecycle(() => request('status'), process.env.RUNPOD_POD_ID,
++    process.env.KENDO_RUNPOD_PODS_KEY || process.env.RUNPOD_API_KEY);
    return createServer(async (req, res) => {
      if (await localUpload.serve(req, res)) return;
      if (req.url === '/healthz' && req.method === 'GET') return res.end('ok');
-@@ -38,8 +40,8 @@
+@@ -37,9 +40,9 @@
+     if (incoming.length !== path.length || !timingSafeEqual(incoming, path)) { res.writeHead(404).end(); return; }
      if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
      if (Number(req.headers['content-length']) > MAX_BASE64 + 65536) { res.writeHead(413).end(); return; }
-     const server = new McpServer({ name: 'Kendo H3 V5', version: '5.1.4' });
+-    const server = new McpServer({ name: 'Kendo H3 V5', version: '5.1.4' });
 -    function tool(name, description, inputSchema, handle) {
 -      server.registerTool(name, { description, inputSchema }, async params => {
++    const server = new McpServer({ name: 'Kendo H3', version: process.env.KENDO_IMAGE_VERSION || '5.1.9' });
 +    function tool(name, description, inputSchema, handle, annotations) {
 +      server.registerTool(name, { description, inputSchema, annotations }, async params => {
          try {
            const output = await handle(params);
            return { content: [{ type: 'text', text: JSON.stringify(output) }], structuredContent: output };
-@@ -53,6 +55,17 @@
+@@ -53,6 +56,17 @@
      };
      const seed = z.number().int().min(0).max(0xffffffff).optional();
      tool('kendo_v5_status', 'Check GPU and Sage status, model downloads, and the shared Page/MCP queue with job order and source.', {}, () => request('status'));
@@ -71,20 +85,20 @@
      tool('kendo_v5_list_videos', 'List draft and upscaled clips with URLs.', {}, () => request('files'));
      generationTool('kendo_v5_create_local_upload', 'When the user asks to upload a file from their computer, create a temporary direct upload target. If you have authorized local file access, send the selected file yourself using the returned multipart POST instructions. Otherwise give the user the browser fallback URL. Use a separate request for each file in the requested order. Set multipart kind=image, video, or audio (legacy image upload is the default).', {}, () => localUpload.create());
      tool('kendo_v5_create_upscale_upload', 'Upload a local MP4 for standalone Kandinsky Video SR 2x. If authorized to access the local file, send it using direct_upload; otherwise share the browser upload URL. Then pass uploaded[].upscale to kendo_v5_upscale. No generation, prompt or reference images are needed.', {}, () => localUpload.create('upscale'));
-@@ -70,7 +83,7 @@
+@@ -70,7 +84,7 @@
      generationTool('kendo_v5_list_images', 'List image IDs uploaded through the Page or MCP.', {}, () => request('images'));
      generationTool('kendo_upload_from_url', 'Import public HTTPS PNG, JPEG or WebP links into V5. Pass uploaded[].image to kendo_v5_generate images in the same order.', referenceUrlInput,
        ({ urls }) => importReferenceUrls(urls, async bytes => (await request('upload', bytes)).image));
--    generationTool('kendo_v5_generate', 'Queue a Singularity V3 Ref2VA clip using Turbo LoRA. Defaults to 10 steps (minimum 10).', {
-+    generationTool('kendo_v5_generate', 'Queue a Singularity V3 Ref2VA clip using Turbo LoRA. Accepts 8, 10, 20 or 40 steps. Defaults to 10.', {
+-    generationTool('kendo_v5_generate', 'Queue a 10Eros Ref2VA draft with image IDs from kendo_v5_get_local_upload, kendo_upload_from_url, kendo_v5_list_images, or the Page. Uses 8 steps by default.', {
++    generationTool('kendo_v5_generate', 'Queue a MiniMax H3 Ref2VA clip with Turbo LoRA. Accepts 8, 10, 20 or 40 steps. Defaults to 10.', {
        prompt: z.string().trim().min(1).max(8000),
        images: z.array(z.string().regex(/^magi2-reference\/[a-f0-9]{32}\.png$/)).max(9).default([]),
        video: z.string().regex(/^v51-video-[a-f0-9]{32}\.mp4$/).optional(),
-@@ -79,7 +92,7 @@
+@@ -79,7 +93,7 @@
        duration: z.number().min(5).max(15).default(5),
        megapixels: z.enum(['0.4', '0.7', '1', '1.2', '1.5', '2']).default('0.7'),
        ratio: z.enum(['9:16', '16:9', '1:1']).default('9:16'),
--      steps: z.number().int().min(10).max(30).optional(),
+-      steps: z.number().int().min(1).max(30).optional(),
 +      steps: z.literal([8, 10, 20, 40]).optional(),
        seed,
      }, params => request('generate', params));

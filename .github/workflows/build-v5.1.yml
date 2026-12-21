@@ -1,4 +1,4 @@
-name: Build Kendo H3 V5.1
+name: Build Kendo H3 V5.1 and V5.2
 on:
   workflow_dispatch:
 permissions:
@@ -8,6 +8,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - release: '5.1.9'
+            profile: 10eros-kandinsky
+          - release: '5.2.0'
+            profile: singularity-v3-kandinsky
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -22,5 +30,8 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/kendo-comfyui-h3:v5.1.8
+          build-args: |
+            KENDO_RELEASE=${{ matrix.release }}
+            KENDO_PROFILE=${{ matrix.profile }}
+          tags: ghcr.io/${{ github.repository_owner }}/kendo-comfyui-h3:v${{ matrix.release }}
           labels: org.opencontainers.image.revision=${{ github.sha }}

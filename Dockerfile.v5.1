@@ -1,13 +1,15 @@
 FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:v5.0.0-beta.3@sha256:48d9a41cb3882caa6f84552590ab8b7a2d7b5e6a4ed85b9f483b530cab04de15
 
-ENV KENDO_IMAGE_VERSION=5.1.8 KENDO_MODEL_PROFILE=singularity-v3-kandinsky KENDO_ENABLE_SAGE=1 \
+ARG KENDO_RELEASE=5.1.9
+ARG KENDO_PROFILE=10eros-kandinsky
+ENV KENDO_IMAGE_VERSION=${KENDO_RELEASE} KENDO_MODEL_PROFILE=${KENDO_PROFILE} KENDO_ENABLE_SAGE=1 \
     KENDO_V5_UPSCALE_NODE=kendo-v5-kandinsky
 COPY scripts/v5_entrypoint.sh scripts/detect_runpod_runtime.py /opt/kendo-v5/
 COPY patches/v5.1-shared-queue.patch /tmp/v5.1-shared-queue.patch
 COPY patches/v5.1-local-upload.patch /tmp/v5.1-local-upload.patch
 COPY patches/v5.1-media-refs.patch /tmp/v5.1-media-refs.patch
 COPY patches/v5.1-standalone-upscale.patch /tmp/v5.1-standalone-upscale.patch
-COPY patches/v5.1-singularity-v3.patch /tmp/v5.1-singularity-v3.patch
+COPY patches/v5.2-singularity-v3.patch /tmp/v5.2-singularity-v3.patch
 COPY patches/v5.1-flexible-steps-pod-lifecycle.patch /tmp/v5.1-flexible-steps-pod-lifecycle.patch
 COPY mcp/v51-local-upload.mjs mcp/v51-pod-lifecycle.mjs /opt/kendo-mcp/
 COPY scripts/v51_media.py /opt/kendo-v5/
@@ -18,10 +20,18 @@ RUN set -eu; \
     git apply /tmp/v5.1-local-upload.patch; \
     git apply /tmp/v5.1-media-refs.patch; \
     git apply /tmp/v5.1-standalone-upscale.patch; \
-    git apply /tmp/v5.1-singularity-v3.patch; \
     git apply /tmp/v5.1-flexible-steps-pod-lifecycle.patch; \
+    case "$KENDO_MODEL_PROFILE" in \
+      10eros-kandinsky) ;; \
+      singularity-v3-kandinsky) git apply /tmp/v5.2-singularity-v3.patch ;; \
+      *) exit 1 ;; \
+    esac; \
     cp /opt/kendo-v5/v5_models.py /opt/kendo-v5/magi2_manifest.py; \
     site=/opt/kendo-v5/web/index.html; \
+    series="${KENDO_IMAGE_VERSION%.*}"; \
+    sed -i -e "s/Kendo H3 V5<\/title>/Kendo H3 V$series<\/title>/" \
+      -e "s/<span>V5<\/span>/<span>V$series<\/span>/" \
+      -e "s/v5[.]js?v=5[.]0[.]0-beta[.]3/v5.js?v=$KENDO_IMAGE_VERSION/" "$site"; \
     grep -Fq 'href="/v5.css"' "$site"; \
     sed -i '/href="\/v5\.css"/a\  <link rel="stylesheet" href="/player.css?v=5.1.4">' "$site"; \
     grep -Fq 'href="/player.css?v=5.1.4"' "$site"; \
