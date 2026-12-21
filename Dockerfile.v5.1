@@ -1,12 +1,13 @@
 FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:v5.0.0-beta.3@sha256:48d9a41cb3882caa6f84552590ab8b7a2d7b5e6a4ed85b9f483b530cab04de15
 
-ENV KENDO_IMAGE_VERSION=5.1.5 KENDO_MODEL_PROFILE=10eros-kandinsky KENDO_ENABLE_SAGE=1 \
+ENV KENDO_IMAGE_VERSION=5.1.6 KENDO_MODEL_PROFILE=singularity-v3-kandinsky KENDO_ENABLE_SAGE=1 \
     KENDO_V5_UPSCALE_NODE=kendo-v5-kandinsky
 COPY scripts/v5_entrypoint.sh scripts/detect_runpod_runtime.py /opt/kendo-v5/
 COPY patches/v5.1-shared-queue.patch /tmp/v5.1-shared-queue.patch
 COPY patches/v5.1-local-upload.patch /tmp/v5.1-local-upload.patch
 COPY patches/v5.1-media-refs.patch /tmp/v5.1-media-refs.patch
 COPY patches/v5.1-standalone-upscale.patch /tmp/v5.1-standalone-upscale.patch
+COPY patches/v5.1-singularity-v3.patch /tmp/v5.1-singularity-v3.patch
 COPY mcp/v51-local-upload.mjs /opt/kendo-mcp/
 COPY scripts/v51_media.py /opt/kendo-v5/
 COPY web/v5.1/player.css /opt/kendo-v5/web/player.css
@@ -16,6 +17,7 @@ RUN set -eu; \
     git apply /tmp/v5.1-local-upload.patch; \
     git apply /tmp/v5.1-media-refs.patch; \
     git apply /tmp/v5.1-standalone-upscale.patch; \
+    git apply /tmp/v5.1-singularity-v3.patch; \
     cp /opt/kendo-v5/v5_models.py /opt/kendo-v5/magi2_manifest.py; \
     site=/opt/kendo-v5/web/index.html; \
     grep -Fq 'href="/v5.css"' "$site"; \
@@ -30,7 +32,7 @@ RUN set -eu; \
     /opt/node/bin/node --check /opt/kendo-v5/web/v5.js; \
     /opt/node/bin/node --check /opt/kendo-mcp/v5.mjs; \
     /opt/node/bin/node --check /opt/kendo-mcp/v51-local-upload.mjs; \
-    /opt/magi2/venv/bin/python -m py_compile /opt/kendo-v5/v5_page.py /opt/kendo-v5/v51_media.py /opt/kendo-v5/detect_runpod_runtime.py; \
+    /opt/magi2/venv/bin/python -m py_compile /opt/kendo-v5/v5_page.py /opt/kendo-v5/v5_models.py /opt/kendo-v5/v5_workflows.py /opt/kendo-v5/v51_media.py /opt/kendo-v5/detect_runpod_runtime.py; \
     /opt/magi2/venv/bin/python -c 'import av; from sageattention import sageattn; assert callable(sageattn)'; \
     fixture="$(mktemp -d)"; \
     trap 'rm -rf "$fixture"' EXIT; \
