@@ -1,7 +1,7 @@
 {
   "name": "Kendo Minimax h3 v5.1",
   "image": "ghcr.io/mamypoko2008/kendo-comfyui-h3",
-  "tag": "vast-v5.1.9-1",
+  "tag": "vast-v5.1.9-mcp-1",
   "href": "https://github.com/mamypoko2008/kendo-comfyui-h3",
   "repo": "https://github.com/mamypoko2008/kendo-comfyui-h3",
   "env": "-e KENDO_ENABLE_SAGE=1 -e KENDO_V5_UPSCALE_ONLY=0",
@@ -49,8 +49,8 @@
     }
   },
   "recommended_disk_space": 120,
-  "readme": "## Kendo Minimax h3 v5.1 (10Eros)\nUse Docker Entrypoint. Recommended disk 120 GB, RTX 5090 or RTX PRO 6000 and 64 GB system RAM. Downloads 53.8 GB on first boot under /workspace/kendo-v5. Prefer more VRAM for longer or higher-resolution clips.\n\n1. Open your instance logs and follow the full **[Kendo] Private Page** HTTPS link, including the /open/ path. Keep this link and your logs private. Wait for ComfyUI and the model files to be ready.\n2. Open ComfyUI from Page. Copy the Claude MCP connector URL from Page for uploads, generation and standalone Kandinsky 2x upscale. The queue is shared. Step options are 8, 10 (default), 20 and 40.\n3. Restarting creates new temporary Cloudflare Quick Tunnel URLs. Reconnect Claude after a restart. Allow outbound Cloudflare traffic. The template does not publish raw service ports. Manage the instance in Vast.ai.",
+  "readme": "## Kendo Minimax h3 v5.1 • MCP\n\n**วิธีเชื่อม Claude** เลือก Docker Entrypoint แล้วเปิด Instances → Logs ค้นหา [Kendo] MCP URL: คัดลอกลิงก์ HTTPS ล่าสุดทั้งบรรทัดหลังข้อความนี้ไปใส่ใน Claude → Connectors → Add custom connector ไม่ต้องเปิด Page หรือติดตั้ง CLI\n\n**แชร์เฉพาะลิงก์เทมเพลต** เก็บลิงก์ MCP และ Logs ของเครื่องไว้เป็นความลับ ผู้ที่มีลิงก์ MCP สามารถสั่งงานและเข้าถึงคลิปในเครื่องได้\n\n- เริ่มด้วยคำสั่ง “เช็กสถานะโมเดลกับคิวงาน แล้วบอกค่าเจ็นปัจจุบัน” จากนั้นลอง “บันทึกค่าเริ่มต้น 10 Steps 5 วินาที 0.7 MP แนวตั้ง 9:16”\n- เมื่อเปลี่ยนเครื่องหรือ Tunnel เปลี่ยน ให้คัดลอก MCP URL ล่าสุดมาเชื่อมใหม่\n\n### Quick start\n\nUse Docker Entrypoint, 120 GB disk and an RTX 5090 or RTX PRO 6000. Copy the latest private HTTPS MCP URL from instance logs into your Claude connector. No Kendo Page, public ComfyUI port or CLI required. Temporary Cloudflare tunnels need outbound internet access. If verification fails, the connector retries automatically. Use a new URL after a restart or tunnel replacement.\n\nThe first boot downloads 53.8 GB. Check kendo_v5_status before generating. The connector can be online while models are downloading. Generation requires a prompt and at least one reference. Upload tools support images, video, audio and standalone MP4 upscale. Use kendo_v5_get_settings, kendo_v5_set_settings and kendo_v5_reset_settings for generation defaults. Steps 8/10/20/40, duration 5–15 seconds, 0.4/0.7/1/1.2/1.5/2 MP, 9:16/16:9/1:1, fixed or random seed.\n\nManage billing and instance lifecycle in Vast.ai. Export your clips before destroying an instance.",
   "readme_visible": true,
-  "desc": "MiniMax H3 V5.1.9 with 10Eros, Turbo LoRA, Kandinsky Video SR 2x, Web + Claude MCP shared queue. Find the private HTTPS Page link in instance logs.",
-  "private": true
+  "desc": "10Eros MiniMax H3 V5.1 | Claude MCP only | No web dashboard | Settings, reference uploads, queue, Turbo LoRA, SageAttention and standalone Kandinsky 2x. Find the private MCP URL in instance logs.",
+  "private": false
 }
