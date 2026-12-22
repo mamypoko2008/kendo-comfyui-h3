@@ -1,0 +1,56 @@
+{
+  "name": "Kendo Minimax h3 v5.1",
+  "image": "ghcr.io/mamypoko2008/kendo-comfyui-h3",
+  "tag": "vast-v5.1.9-1",
+  "href": "https://github.com/mamypoko2008/kendo-comfyui-h3",
+  "repo": "https://github.com/mamypoko2008/kendo-comfyui-h3",
+  "env": "-e KENDO_ENABLE_SAGE=1 -e KENDO_V5_UPSCALE_ONLY=0",
+  "onstart": null,
+  "jup_direct": false,
+  "ssh_direct": false,
+  "use_jupyter_lab": false,
+  "runtype": "args",
+  "use_ssh": false,
+  "jupyter_dir": null,
+  "docker_login_repo": null,
+  "extra_filters": {
+    "verified": {
+      "eq": true
+    },
+    "external": {
+      "eq": false
+    },
+    "rentable": {
+      "eq": true
+    },
+    "num_gpus": {
+      "eq": 1
+    },
+    "gpu_ram": {
+      "gte": 30000
+    },
+    "cpu_ram": {
+      "gte": 60000
+    },
+    "disk_space": {
+      "gte": 120
+    },
+    "cuda_max_good": {
+      "gte": 13.0
+    },
+    "reliability": {
+      "gt": 0.98
+    },
+    "compute_cap": {
+      "eq": 1200
+    },
+    "cpu_arch": {
+      "eq": "amd64"
+    }
+  },
+  "recommended_disk_space": 120,
+  "readme": "## Kendo Minimax h3 v5.1 (10Eros)\nUse Docker Entrypoint. Recommended disk 120 GB, RTX 5090 or RTX PRO 6000 and 64 GB system RAM. Downloads 53.8 GB on first boot under /workspace/kendo-v5. Prefer more VRAM for longer or higher-resolution clips.\n\n1. Open your instance logs and follow the full **[Kendo] Private Page** HTTPS link, including the /open/ path. Keep this link and your logs private. Wait for ComfyUI and the model files to be ready.\n2. Open ComfyUI from Page. Copy the Claude MCP connector URL from Page for uploads, generation and standalone Kandinsky 2x upscale. The queue is shared. Step options are 8, 10 (default), 20 and 40.\n3. Restarting creates new temporary Cloudflare Quick Tunnel URLs. Reconnect Claude after a restart. Allow outbound Cloudflare traffic. The template does not publish raw service ports. Manage the instance in Vast.ai.",
+  "readme_visible": true,
+  "desc": "MiniMax H3 V5.1.9 with 10Eros, Turbo LoRA, Kandinsky Video SR 2x, Web + Claude MCP shared queue. Find the private HTTPS Page link in instance logs.",
+  "private": true
+}
