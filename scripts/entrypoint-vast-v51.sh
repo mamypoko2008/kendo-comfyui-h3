@@ -38,8 +38,16 @@ export KENDO_PAGE_KEY KENDO_DOWNLOAD_KEY KENDO_COMFY_KEY
 caddy run --config vast-v51.Caddyfile --adapter caddyfile &
 children+=("$!")
 unset KENDO_COMFY_KEY VAST_COMFY_URL
-echo "[Kendo] Private Page (do not share): $VAST_PAGE_URL/open/$KENDO_PAGE_KEY"
-unset KENDO_PAGE_KEY
-bash /opt/kendo-v5/v5_entrypoint.sh &
+( unset KENDO_PAGE_KEY; exec bash /opt/kendo-v5/v5_entrypoint.sh ) &
 children+=("$!")
+for attempt in {1..180}; do
+    if curl -fsS --max-time 2 http://127.0.0.1:3000/ >/dev/null 2>&1 && \
+        curl -fsS --max-time 2 http://127.0.0.1:3001/healthz >/dev/null 2>&1; then
+        echo "[Kendo] Private Page (do not share): $VAST_PAGE_URL/open/$KENDO_PAGE_KEY"
+        break
+    fi
+    if [[ $attempt == 180 ]]; then echo '[Kendo] Page or MCP failed to start.' >&2; exit 1; fi
+    sleep 1
+done
+unset KENDO_PAGE_KEY
 wait -n "${children[@]}"

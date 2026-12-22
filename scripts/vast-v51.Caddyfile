@@ -14,7 +14,8 @@
     @login path /open/{args[0]}
     handle @login {
         header Set-Cookie "__Host-kendo={args[0]}; Path=/; HttpOnly; Secure; SameSite=Lax"
-        redir / 303
+        header Location /
+        respond 303
     }
     @owner {
         not path /open-comfy /mcp/* /local-upload/* /download/*
@@ -48,7 +49,8 @@
         header_regexp Cookie "(^|; *)__Host-kendo={$KENDO_PAGE_KEY}(;|$)"
     }
     handle @comfy {
-        redir {$VAST_COMFY_URL}/open/{$KENDO_COMFY_KEY} 303
+        header Location {$VAST_COMFY_URL}/open/{$KENDO_COMFY_KEY}
+        respond 303
     }
     import private {$KENDO_PAGE_KEY} 3000
 }
