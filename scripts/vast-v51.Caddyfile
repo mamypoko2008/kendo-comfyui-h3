@@ -1,0 +1,58 @@
+{
+    admin off
+    persist_config off
+    auto_https off
+}
+
+(private) {
+    bind 127.0.0.1
+    header {
+        Referrer-Policy no-referrer
+        Cache-Control "private, no-store"
+        X-Frame-Options SAMEORIGIN
+    }
+    @login path /open/{args[0]}
+    handle @login {
+        header Set-Cookie "__Host-kendo={args[0]}; Path=/; HttpOnly; Secure; SameSite=Lax"
+        redir / 303
+    }
+    @owner {
+        not path /open-comfy /mcp/* /local-upload/* /download/*
+        header_regexp Cookie "(^|; *)__Host-kendo={args[0]}(;|$)"
+    }
+    handle @owner {
+        request_header -Cookie
+        reverse_proxy 127.0.0.1:{args[1]}
+    }
+    handle {
+        respond "Open the private Page link from Vast.ai instance logs." 403
+    }
+}
+
+:13000 {
+    @mcp path /mcp/* /local-upload/*
+    handle @mcp {
+        request_header -Cookie
+        reverse_proxy 127.0.0.1:3001
+    }
+    @download {
+        method GET HEAD
+        path /download/{$KENDO_DOWNLOAD_KEY}/api/v5/video
+    }
+    handle @download {
+        rewrite * /api/v5/video
+        reverse_proxy 127.0.0.1:3000
+    }
+    @comfy {
+        path /open-comfy
+        header_regexp Cookie "(^|; *)__Host-kendo={$KENDO_PAGE_KEY}(;|$)"
+    }
+    handle @comfy {
+        redir {$VAST_COMFY_URL}/open/{$KENDO_COMFY_KEY} 303
+    }
+    import private {$KENDO_PAGE_KEY} 3000
+}
+
+:18188 {
+    import private {$KENDO_COMFY_KEY} 8188
+}
