@@ -18,9 +18,9 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v6
         with:
-          file: Dockerfile.vast-v51
+          file: Dockerfile.vast-v51-mcp
           context: .
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/kendo-comfyui-h3:vast-v5.1.9-1
+          tags: ghcr.io/${{ github.repository_owner }}/kendo-comfyui-h3:vast-v5.1.9-mcp-1
           labels: org.opencontainers.image.revision=${{ github.sha }}

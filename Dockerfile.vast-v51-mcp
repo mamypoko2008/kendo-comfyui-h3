@@ -1,0 +1,11 @@
+FROM ghcr.io/mamypoko2008/kendo-comfyui-h3:vast-v5.1.9-1@sha256:fc158576ab37b0e1e7d431c38cb167e49a50dadf7f911a7ce001db1b71a8d704
+WORKDIR /opt/kendo-v5
+COPY mcp/v51-settings.mjs /opt/kendo-mcp/
+COPY scripts/prepare_mcp_only.py scripts/vast_connector.py scripts/mcp-only.Caddyfile ./
+COPY tests/smoke-vast-mcp.py /tmp/
+RUN set -eu; \
+    /opt/magi2/venv/bin/python prepare_mcp_only.py; \
+    bash -n v5_entrypoint.sh; \
+    /opt/node/bin/node --check /opt/kendo-mcp/v5.mjs; \
+    PYTHONPATH=/opt/kendo-v5 /opt/magi2/venv/bin/python /tmp/smoke-vast-mcp.py
+ENTRYPOINT ["/bin/bash", "/opt/kendo-v5/v5_entrypoint.sh"]

@@ -1,0 +1,34 @@
+{
+    admin off
+    persist_config off
+    auto_https off
+    log {
+        level ERROR
+        output discard
+    }
+}
+:13000 {
+    bind 127.0.0.1
+    header {
+        Referrer-Policy no-referrer
+        Cache-Control "private, no-store"
+    }
+    handle /kendo-probe {
+        respond "{$KENDO_PROBE}" 200
+    }
+    @mcp path /mcp/* /local-upload/*
+    handle @mcp {
+        reverse_proxy 127.0.0.1:3001
+    }
+    @download {
+        method GET HEAD
+        path /download/{$KENDO_DOWNLOAD_KEY}/api/v5/video
+    }
+    handle @download {
+        rewrite * /api/v5/video
+        reverse_proxy 127.0.0.1:3000
+    }
+    handle {
+        respond 404
+    }
+}
