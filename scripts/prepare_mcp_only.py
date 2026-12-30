@@ -28,7 +28,13 @@ change(api, '        return shared.base.KendoPageHandler.do_GET(self)\n\n    def
        '        return self.send_error(404)\n\n    def from_page')
 
 entry = 'v5_entrypoint.sh'
-section(entry, '/opt/node/bin/node /opt/kendo-mcp/v5.mjs', 'mcp=$!', '"$python" -u /opt/kendo-v5/vast_connector.py &\n')
+change(entry, 'set -Eeuo pipefail', '''set -Eeuo pipefail
+connector_token="${KENDO_CF_TUNNEL_TOKEN:-}"
+unset KENDO_CF_TUNNEL_TOKEN''')
+section(entry, '/opt/node/bin/node /opt/kendo-mcp/v5.mjs', 'mcp=$!',
+        '''KENDO_CF_TUNNEL_TOKEN="$connector_token" "$python" -u /opt/kendo-v5/vast_connector.py &
+unset connector_token
+''')
 
 mcp = '../kendo-mcp/v5.mjs'
 change(mcp, "import { createPodLifecycle } from './v51-pod-lifecycle.mjs';",
