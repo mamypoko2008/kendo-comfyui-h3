@@ -1,6 +1,18 @@
-# Kendo Minimax h3 v5.1 on Vast.ai
+# Kendo Minimax h3 v5.1.1 on Vast.ai
 
-[Open the public template](https://cloud.vast.ai/?template_id=44502d82ad2d30fddc433a9916ef9009) · ID 859972
+[Open the public template](https://cloud.vast.ai/?template_id=0c0106a1499dce4a10daa7a687aee3c0) · ID 861238 · Kendo Minimax h3 v5.1.1
+
+| Version | Template | Image tag | Digest |
+|---|---|---|---|
+| v5.1.1 (recommended) | [861238](https://cloud.vast.ai/?template_id=0c0106a1499dce4a10daa7a687aee3c0) | `vast-v5.1.9-mcp-2` | `sha256:9cd0ee44...3d49` |
+| v5.1 (older links) | [859972](https://cloud.vast.ai/?template_id=44502d82ad2d30fddc433a9916ef9009), [849506](https://cloud.vast.ai/?template_id=2fd1e90c9540d2cc673d2f30565bd14e) | `vast-v5.1.9-mcp-2`, `vast-v5.1.9-mcp-1` | both tags now `sha256:9cd0ee44...3d49` |
+
+Vast template edits always create a new hash. On 31 Dec 2026 the
+`vast-v5.1.9-mcp-1` tag was moved to the DNS recovery image so the old link
+also receives the fix. Its previous image is kept as
+`vast-v5.1.9-mcp-1-prev` (`sha256:0acc8e8dbad868b2ba404076384378e5641c2aa09aa92915e1438797588dec6b`).
+Use `.github/workflows/retag-vast-v51.yml` to repoint or roll back a tag.
+Publish later fixes as v5.1.2, v5.1.3 and so on with a new image tag.
 
 Share the template URL. The MCP URL printed by a running instance is a
 private credential. Anyone who has it can access that instance's media,
